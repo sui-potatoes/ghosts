@@ -2,6 +2,7 @@
 // `<phrase>-<sex>-<NN>.mp3` for `packages/engine/src/voice.ts`.
 //
 //   node scripts/generate-voices.mjs male-02 female-02
+//   node scripts/generate-voices.mjs male-01 --only smoke,flashbang --dry-run
 //
 // Existing files are skipped, so each take is paid for once; pass --force to
 // redo one. The key comes from ELEVENLABS_API_KEY or `.1lab` at the repo root.
@@ -25,20 +26,104 @@ const VOICES = {
     "female-02": { id: "EXAVITQu4vr4xnSDxMaL", name: "Sarah - Mature, Reassuring, Confident" },
 };
 
-/** Phrase file stem to spoken text; v4 reads the bracketed delivery tags. */
-const LINES = {
-    commander: "Commander?! Yes, Commander!",
-    copy: "Copy!",
-    onit: "On it!",
-    "taking-cover": "Taking cover.",
-    "taking-the-shot": "Taking the shot!",
-    "target-neutralised": "Target neutralised.",
-    "frag-out": "Frag out!",
-    "fire-in-the-hole": "Fire in the hole!",
-    "understood-holding-corner": "Understood. Holding this corner!",
-    "staying-on-target-firing": "Staying on target. Firing!",
-    "panting-im-hit": "[panting] I'm hit!",
+/**
+ * Every line by the game event it answers: file stem to spoken text; v4 reads
+ * the bracketed delivery tags. The first block of each event is on disk for
+ * all four voices; the rest are the variations still to record. A stem only
+ * plays once it is also in `PHRASES` (`packages/engine/src/voice.ts`) and the
+ * sound manifest (`packages/engine/src/audio/manifest.ts`); `flashbang`,
+ * `smoke` and `reload` are not events there yet (both grenades share
+ * `utility`, a reload is silent).
+ */
+const EVENTS = {
+    select: {
+        commander: "Commander?! Yes, Commander!",
+        copy: "Copy!",
+
+        ready: "Ready.",
+        "go-ahead": "Go ahead.",
+        "standing-by": "Standing by.",
+        listening: "Listening.",
+    },
+    move: {
+        onit: "On it!",
+
+        moving: "Moving!",
+        "on-my-way": "On my way.",
+        relocating: "Relocating.",
+    },
+    cover: {
+        "taking-cover": "Taking cover.",
+
+        "in-cover": "In cover.",
+        "getting-low": "Getting low.",
+        "behind-cover": "Behind cover.",
+    },
+    fire: {
+        "taking-the-shot": "Taking the shot!",
+
+        firing: "Firing!",
+        engaging: "Engaging!",
+        "got-a-shot": "Got a shot.",
+    },
+    kill: {
+        "target-neutralised": "Target neutralised.",
+
+        "target-down": "Target down.",
+        "hostile-down": "Hostile down.",
+        "kill-confirmed": "Kill confirmed.",
+        "one-less": "One less.",
+    },
+    // The frag.
+    grenade: {
+        "frag-out": "Frag out!",
+        "fire-in-the-hole": "Fire in the hole!",
+
+        "grenade-out": "Grenade out!",
+        "heads-down": "Heads down!",
+        "frag-going-in": "Frag, going in!",
+    },
+    flashbang: {
+        "flash-out": "Flash out!",
+        "flashbang-out": "Flashbang out!",
+        "eyes-shut": "Eyes shut!",
+    },
+    smoke: {
+        smoking: "[calm] Smoking...",
+        "smoke-out": "Smoke out!",
+        "popping-smoke": "Popping smoke!",
+        "smoke-going-in": "Smoke, going in.",
+    },
+    hunker: {
+        "understood-holding-corner": "Understood. Holding this corner!",
+
+        "holding-here": "Holding here.",
+        "digging-in": "Digging in.",
+        "staying-low": "Staying low.",
+    },
+    overwatch: {
+        "staying-on-target-firing": "Staying on target. Firing!",
+
+        "on-overwatch": "On overwatch.",
+        "watching-the-lane": "Watching the lane.",
+        "got-it-covered": "I've got it covered.",
+    },
+    hit: {
+        "panting-im-hit": "[panting] I'm hit!",
+
+        "taking-fire": "[pained] Taking fire!",
+        "agh-im-hit": "[grunts] Agh! I'm hit!",
+        "still-up": "[strained] Still up!",
+    },
+    reload: {
+        reloading: "Reloading!",
+        "changing-mag": "Changing mag!",
+        "fresh-mag": "Fresh mag in.",
+    },
 };
+
+/** Phrase file stem to spoken text, every event's lines together. */
+const LINES = Object.assign({}, ...Object.values(EVENTS));
 
 const MODEL = "eleven_v4";
 const SETTINGS = { stability: 0.5, similarity_boost: 0.75 };
@@ -84,22 +169,41 @@ async function speak(key, voiceId, text) {
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
-const slots = args.filter((a) => !a.startsWith("--"));
-if (!slots.length || slots.some((s) => !VOICES[s])) {
+const dry = args.includes("--dry-run");
+// --only takes events or phrase stems, comma-separated: `--only smoke,flashbang,reloading`.
+const onlyAt = args.indexOf("--only");
+const only = onlyAt >= 0 ? (args[onlyAt + 1] ?? "").split(",").filter(Boolean) : [];
+const slots = args.filter((a, i) => !a.startsWith("--") && (onlyAt < 0 || i !== onlyAt + 1));
+const unknown = only.filter((o) => !EVENTS[o] && !LINES[o]);
+if (!slots.length || slots.some((s) => !VOICES[s]) || unknown.length) {
+    if (unknown.length) console.error(`unknown event or phrase: ${unknown.join(", ")}`);
     console.error(
-        `usage: node scripts/generate-voices.mjs <${Object.keys(VOICES).join("|")}>... [--force]`,
+        `usage: node scripts/generate-voices.mjs <${Object.keys(VOICES).join("|")}>... [--only event,phrase] [--dry-run] [--force]`,
     );
     process.exit(1);
 }
 
-const key = apiKey();
+const wanted = only.length
+    ? Object.fromEntries(only.flatMap((o) => Object.entries(EVENTS[o] ?? { [o]: LINES[o] })))
+    : LINES;
+
+// A dry run reads no key and sends nothing: it lists the takes a real run would pay for.
+const key = dry ? null : apiKey();
+let takes = 0;
+let characters = 0;
 for (const slot of slots) {
     const voice = VOICES[slot];
     console.log(`${slot}: ${voice.name}`);
-    for (const [phrase, text] of Object.entries(LINES)) {
+    for (const [phrase, text] of Object.entries(wanted)) {
         const file = join(SOUNDS, `${phrase}-${slot}.mp3`);
         if (existsSync(file) && !force) {
-            console.log(`  skip ${phrase} (exists)`);
+            if (!dry) console.log(`  skip ${phrase} (exists)`);
+            continue;
+        }
+        takes++;
+        characters += text.length;
+        if (dry) {
+            console.log(`  would record ${phrase}: ${JSON.stringify(text)}`);
             continue;
         }
         const audio = await speak(key, voice.id, text);
@@ -109,3 +213,4 @@ for (const slot of slots) {
         );
     }
 }
+console.log(`${dry ? "would record" : "recorded"} ${takes} takes, ${characters} characters`);
