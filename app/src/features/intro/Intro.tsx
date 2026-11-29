@@ -69,6 +69,7 @@ function Frame({ intro }: { intro: Intro }) {
                     aria-modal="true"
                     aria-label={intro.title}
                     className="gui-prompt"
+                    data-shots={intro.shots ? "" : undefined}
                     {...props}
                     // The block answers clicks through its command line only.
                     onClick={undefined}
@@ -76,14 +77,36 @@ function Frame({ intro }: { intro: Intro }) {
                     <div className="gui-intro-body">
                         <h2 className="gui-prompt-title">{intro.title}</h2>
                         <p className="gui-prompt-body">{intro.lead}</p>
-                        <dl className="gui-intro-list">
-                            {intro.list.map(([label, line]) => (
-                                <div key={label}>
-                                    <dt>{label}</dt>
-                                    <dd>{line}</dd>
-                                </div>
-                            ))}
-                        </dl>
+                        {intro.shots && (
+                            <div className="gui-intro-shots">
+                                {intro.shots.map((shot) => (
+                                    <figure key={shot.src} className="gui-intro-shot">
+                                        <img
+                                            src={shot.src}
+                                            alt={shot.alt}
+                                            width={1280}
+                                            height={720}
+                                            decoding="async"
+                                            draggable={false}
+                                        />
+                                        <figcaption>
+                                            <span>{shot.label}</span>
+                                            {shot.line}
+                                        </figcaption>
+                                    </figure>
+                                ))}
+                            </div>
+                        )}
+                        {intro.list.length > 0 && (
+                            <dl className="gui-intro-list">
+                                {intro.list.map(([label, line]) => (
+                                    <div key={label}>
+                                        <dt>{label}</dt>
+                                        <dd>{line}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        )}
                     </div>
                     <div className="gui-prompt-commands">
                         {commands
