@@ -53,9 +53,11 @@ the gates), so they read as one screen.
   rifle; the frag grenade. Armor is worn on the game's existing sets by its
   carrier, by the recruit the equip picker points at, or the first recruit.
 - Bench, top to bottom: four mod slots each opening a picker of tiers (fitted,
-  ×n in storage, or requisitioned free on Apply); with a draft, its On / Off
-  lines and Apply (one `fittingsTx`, the accent row) and Discard, while every
-  other bench row offers Apply as its primary and Discard as its secondary;
+  ×n in storage, or requisitioned free on Apply; Confirm on a tier puts it in
+  the draft or takes it out, None clears the kind, the picker stays open and
+  never applies); with a draft, its On / Off lines and Apply (one `fittingsTx`,
+  the accent row, the only Confirm that applies) and Discard, while Equip and
+  Unequip wait (refused, Discard beside them);
   stats (the delta is the mods, or the draft while drafting); Finish (a grid of
   the gun's skins, kept on the device); and Equipped by → Equip (a recruit
   picker: Equip or Swap; the one utility slot swaps in one transaction) or

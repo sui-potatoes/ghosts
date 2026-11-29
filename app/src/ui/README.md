@@ -277,9 +277,10 @@ changed; never run an idle loop.
   it, Back or a press outside closes it).
 - The command bar's commands are click targets too.
 - A command may carry `click: true`: a click or tap runs that one instead of
-  the primary, on the first press. The armory's slot and Finish rows use it
-  while a draft is open (Apply is the primary there; a tap must open the
-  picker, never send a transaction).
+  the primary, on the first press.
+- A commit that a draft builds up to (the armory's Apply) is its own target's
+  Confirm and no other row's: Confirm on a draft row edits the draft (a mod
+  picker row goes in or out), so a press never sends something by surprise.
 - Choosers act on the first press: a Stepper's arrows and a SwatchRow's chips
   change the value AND move the cursor to their row, selected or not; a Slider's
   bar sets the value on press and drag. On touch (`hover: none` / coarse

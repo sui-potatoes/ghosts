@@ -103,6 +103,7 @@ import {
     LIMIT_REASON,
     MAX_FITTINGS,
     MOD_SLOTS,
+    modToggle,
     planSummary,
     benchCommands as rulesBenchCommands,
     sameFit,
@@ -785,18 +786,15 @@ function Workspace(props: WorkspaceProps) {
                   : r.utilities.map((u) => ({ id: u.id, name: u.name })),
     });
 
-    // While a weapon has unapplied mods, Apply is the bench's primary on EVERY row
-    // (`rules.benchCommands`): Discard is the secondary where the row's own action
-    // waits on the draft; a slot or Finish row keeps its own action as the
-    // secondary. A click on such a row still runs its own action (`click`): Apply
-    // sends a transaction, so it is never run by a click or a tap (the bar, the
-    // Apply row, Confirm on keys and pad). The exception to `instant` is the same
-    // for mouse and touch.
+    // Apply sends a transaction, so it is the Apply row's own Confirm and nothing
+    // else's: Confirm on any other bench row is that row's own action (a slot
+    // opens its picker), drafts or not (`rules.benchCommands`). While a weapon has
+    // unapplied mods, Equip and Unequip wait (refused, Discard beside them).
     const applyCommand = write("Apply mods", () => apply(), { short: "Apply" });
     const discardCommand: Command = { action: "reset", label: "Discard", run: discard };
     // `waits`: the row's own action is refused until the draft is settled.
     const benchCommands = (own: Command[], waits = true): Command[] =>
-        rulesBenchCommands(dirty, own, applyCommand, discardCommand, toList, waits);
+        rulesBenchCommands(dirty, own, discardCommand, waits);
 
     /** Who has it equipped, Equip (a picker) and Unequip; refused while a weapon has a draft. */
     const carrierRow = (e: HeldEntry) => {
@@ -887,7 +885,7 @@ function Workspace(props: WorkspaceProps) {
                         max={row.max}
                         title={row.label}
                         hint={parts.join(" · ")}
-                        commands={benchCommands([toList])}
+                        commands={[toList]}
                     />
                 );
             });
@@ -1151,36 +1149,22 @@ function Workspace(props: WorkspaceProps) {
                 (data.storage.upgrades ?? []).filter(
                     (u) => u.name === tiers.find((a) => a.id === id)?.name,
                 ).length;
-            // A click on a mod drafts it and the picker stays open: the row then offers
-            // Apply (a button on the row, and the next click or double click on it), so
-            // fitting is two presses. The draft is local and Discard undoes it.
-            const fitPlanNow = fitPlan(
-                (weapon.gear?.upgrades ?? []).map((u) => u.name),
-                draft,
-                stock,
-            );
-            const applyHere: Command = write(
-                `Apply \u00b7 ${planSummary(fitPlanNow)}`,
-                () => {
-                    closePicker();
-                    return apply();
-                },
-                { short: "Apply" },
-            );
-            const choice = (tier: number | null, drafted: boolean): Command[] => {
-                const next = draftMod(draft, slot, tier);
+            // Confirm (a key, a press, a click) on a mod puts it in the draft or takes
+            // it out, and the picker stays open to compare; it never applies. Apply
+            // is the bench's Apply row, after Back.
+            const choice = (tier: number | null): Command[] => {
+                const next = modToggle(draft, slot, tier);
+                if (!next) return [back];
                 return [
-                    drafted
-                        ? applyHere
-                        : {
-                              action: "confirm",
-                              label: "Choose",
-                              tone: "primary",
-                              deny: "deny" in next ? next.deny : undefined,
-                              run: () => {
-                                  if ("fit" in next) setDraft(next.fit);
-                              },
-                          },
+                    {
+                        action: "confirm",
+                        label: next.label,
+                        tone: "primary",
+                        deny: "deny" in next ? next.deny : undefined,
+                        run: () => {
+                            if ("fit" in next) setDraft(next.fit);
+                        },
+                    },
                     back,
                 ];
             };
@@ -1200,7 +1184,6 @@ function Workspace(props: WorkspaceProps) {
                                 id="pick-mod-none"
                                 instant
                                 previews
-                                offered={!draft[slot] && !!fitted[slot]}
                                 group="picker"
                                 thumb={<Thumb icon={SLOT_ICON.primary} />}
                                 name="None"
@@ -1211,7 +1194,7 @@ function Workspace(props: WorkspaceProps) {
                                         ? "Comes off when the mods are applied"
                                         : "Nothing fitted"
                                 }
-                                commands={choice(null, !draft[slot] && !!fitted[slot])}
+                                commands={choice(null)}
                             />
                             {tiers.map((a) => {
                                 const on = fitted[slot] === a.tier;
@@ -1222,7 +1205,6 @@ function Workspace(props: WorkspaceProps) {
                                         id={`pick-mod-${a.tier}`}
                                         instant
                                         previews
-                                        offered={draft[slot] === a.tier && !on}
                                         group="picker"
                                         thumb={
                                             <Thumb src={images[a.id]} icon={SLOT_ICON.primary} />
@@ -1240,7 +1222,7 @@ function Workspace(props: WorkspaceProps) {
                                                   ? "From storage when applied"
                                                   : "Requisitioned when applied, free"
                                         }
-                                        commands={choice(a.tier, draft[slot] === a.tier && !on)}
+                                        commands={choice(a.tier)}
                                     />
                                 );
                             })}

@@ -10,12 +10,15 @@ import {
     fitCount,
     fitPlan,
     benchCommands,
+    DRAFT_REASON,
     issueTo,
     LIMIT_REASON,
+    modToggle,
     planSummary,
     rowOf,
     sameFit,
     stackRows,
+    type Fit,
     type Holder,
     type StackInput,
 } from "../src/features/headquarters/armory/rules.ts";
@@ -205,29 +208,66 @@ test("a recruit previewing another rifle wears that rifle's finish, not their ow
     assert.equal(empty.weaponSkin, undefined);
 });
 
-test("bench commands: no draft keeps the row's own, a draft makes Apply the primary everywhere", () => {
-    const apply = { action: "confirm" as const, label: "Apply mods" };
+test("bench commands: Confirm on a row is its own action, never Apply, draft or not", () => {
     const discard = { action: "reset" as const, label: "Discard" };
     const back = { action: "back" as const, label: "List" };
     const change = { action: "confirm" as const, label: "Change", tone: "primary" as const };
     const clear = { action: "reset" as const, label: "Clear" };
+    const unequip = { action: "reset" as const, label: "Unequip" };
+    const equip = { action: "confirm" as const, label: "Equip", tone: "primary" as const };
     const slotOwn = [clear, change, back];
-    const asLabels = (cs: { action: string; label: string }[]) =>
-        cs.map((c) => `${c.action}:${c.label}`);
+    const asLabels = (cs: { action: string; label: string; deny?: string }[]) =>
+        cs.map((c) => `${c.action}:${c.label}${c.deny ? ` (${c.deny})` : ""}`);
 
-    // No draft: untouched.
-    assert.equal(benchCommands(false, slotOwn, apply, discard, back, false), slotOwn);
+    // No draft, or a slot / Finish row with a draft: the row's own commands.
+    assert.equal(benchCommands(false, slotOwn, discard, false), slotOwn);
+    assert.equal(benchCommands(true, slotOwn, discard, false), slotOwn);
+    assert.equal(benchCommands(false, [unequip, equip, back], discard, true).length, 3);
 
-    // Draft, a slot or Finish row: Apply primary, the row's action secondary and the click.
-    const slot = benchCommands(true, slotOwn, apply, discard, back, false);
-    assert.deepEqual(asLabels(slot), ["confirm:Apply mods", "reset:Change", "back:List"]);
-    assert.equal(slot[1].click, true);
-    assert.equal(slot[1].tone, undefined);
-    assert.equal(slot[0].click, undefined);
+    // Draft, a row whose own action waits (Equipped by): refused, Discard beside it.
+    assert.deepEqual(asLabels(benchCommands(true, [unequip, equip, back], discard, true)), [
+        `confirm:Equip (${DRAFT_REASON})`,
+        "reset:Discard",
+        "back:List",
+    ]);
+    for (const dirty of [false, true])
+        for (const waits of [false, true])
+            for (const c of benchCommands(dirty, [clear, change, back], discard, waits))
+                assert.doesNotMatch(c.label, /apply/i, "no bench row but Apply's own applies");
+});
 
-    // Draft, a row whose own action waits (stats, Equipped by): Apply and Discard.
-    const waiting = benchCommands(true, [change, back], apply, discard, back, true);
-    assert.deepEqual(asLabels(waiting), ["confirm:Apply mods", "reset:Discard", "back:List"]);
+test("Confirm on a mod picker row toggles it in the draft and never applies", () => {
+    // Not drafted: in, replacing the kind's drafted tier.
+    assert.deepEqual(modToggle({ scope: 1 }, "scope", 2), { label: "Choose", fit: { scope: 2 } });
+    assert.deepEqual(modToggle({}, "laser", 1), { label: "Choose", fit: { laser: 1 } });
+    // Drafted: out.
+    assert.deepEqual(modToggle({ scope: 2, laser: 1 }, "scope", 2), {
+        label: "Remove",
+        fit: { laser: 1 },
+    });
+    // A fourth kind is refused; None clears the kind, or has nothing to clear.
+    const full = { scope: 1, laser: 1, stock: 1 };
+    assert.deepEqual(modToggle(full, "clip", 1), { label: "Choose", deny: LIMIT_REASON });
+    assert.deepEqual(modToggle(full, "scope", null), {
+        label: "Clear",
+        fit: { laser: 1, stock: 1 },
+    });
+    assert.equal(modToggle({ laser: 1 }, "scope", null), null);
+
+    // The picker wires its rows to the toggle alone: nothing there applies.
+    const src = readFileSync(
+        new URL("../src/features/headquarters/armory/ArmoryView.tsx", import.meta.url),
+        "utf8",
+    );
+    const picker = /if \(picker\.kind === "mod" && weapon\) \{[\s\S]*?<\/FocusScope>/.exec(
+        src,
+    )?.[0];
+    assert.ok(picker, "the mod picker is found");
+    assert.match(picker, /modToggle\(draft, slot, tier\)/);
+    // No call of the apply, no Apply command, no transaction helper.
+    assert.doesNotMatch(picker, /\bapply\(|applyCommand|applyHere|\bwrite\(/);
+    // Apply is the Apply row's Confirm and no other row's.
+    assert.equal(src.match(/applyCommand\b/g)?.length, 2, "declared once, used on bench-apply");
 });
 
 // --- Equipping is one press for every kind of gear ----------------------------------
@@ -283,41 +323,31 @@ test("the bench's Apply and Discard rows run on one press", () => {
     );
 });
 
-test("a mod row drafts on one click and offers Apply; a second click or double click applies once", () => {
+test("a mod row drafts on one click; the next click takes it out again", () => {
     const file = "../src/features/headquarters/armory/ArmoryView.tsx";
-    const src = readFileSync(new URL(file, import.meta.url), "utf8");
     for (const id of ["pick-mod-", "pick-w-"]) {
         const row = rowsOf(file, id);
         assert.ok(row.length >= 1 && row.every((r) => r.instant), `${id} rows are instant`);
     }
-    // The drafted row's primary is Apply (the same command as the bar's), shown on the row.
-    assert.match(src, /drafted\s*\?\s*applyHere/);
-    assert.match(src, /offered=\{draft\[slot\] === a\.tier && !on\}/);
-    const apply = /const applyCommand = write\("Apply mods"[^;]*;/.exec(src)?.[0] ?? "";
-    assert.ok(
-        apply && !/click:/.test(apply),
-        "the bench's Apply is one command, no click stand-in",
-    );
-
-    // On an instant row: click 1 runs Choose, click 2 (or the second of a double) runs Apply, once.
-    const ran: string[] = [];
-    let drafted = false;
-    const commands = () => [
-        drafted
-            ? { action: "confirm" as const, label: "Apply", run: () => void ran.push("apply") }
-            : {
-                  action: "confirm" as const,
-                  label: "Choose",
-                  run: () => {
-                      ran.push("choose");
-                      drafted = true;
-                  },
-              },
-    ];
+    // On an instant row the click runs the row's Confirm: the toggle, in then out.
+    let draft: Fit = {};
+    const commands = () => {
+        const next = modToggle(draft, "scope", 1)!;
+        return [
+            {
+                action: "confirm" as const,
+                label: next.label,
+                run: () => {
+                    if ("fit" in next) draft = next.fit;
+                },
+            },
+        ];
+    };
     const opts = { again: false, instant: true, clickConfirm: true };
     clickCommand(commands(), opts)!.run!();
+    assert.deepEqual(draft, { scope: 1 });
     clickCommand(commands(), opts)!.run!();
-    assert.deepEqual(ran, ["choose", "apply"]);
+    assert.deepEqual(draft, {});
 });
 
 test("the gear pickers open on what is equipped and preview the row under the pointer", () => {

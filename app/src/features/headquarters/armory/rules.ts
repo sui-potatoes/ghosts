@@ -223,29 +223,54 @@ export interface BenchCommand {
     click?: boolean;
 }
 
+/** The refusal on a bench row whose own action waits until the draft is settled. */
+export const DRAFT_REASON = "Apply or discard the mods first";
+
 /**
- * The command set of a row on a weapon's bench. With no draft a row keeps its
- * own (`own`: its primary Change / Fit / Equip, Back last). While the weapon
- * has unapplied mods Apply is the primary on every row (Confirm):
- * - a row whose own action waits on the draft (stats, Equipped by) gets
- *   Discard as the secondary (Reset);
- * - a slot or Finish row keeps its own action, demoted to the secondary
- *   (Reset, the inline chip and the right-click entry) and marked `click`, so
- *   a click still opens the picker and never applies by surprise. Its Clear
- *   waits (the picker's None clears), and Discard is the Discard row.
- * Back stays last either way: the bar's three slots are Confirm, Reset, Back.
+ * The command set of a row on a weapon's bench (`own`: its Confirm, Reset and
+ * Back). Confirm on a row is always the row's own action — a slot opens its
+ * picker, Finish its grid — and never Apply: applying is the Apply row's own
+ * Confirm and nothing else's. While the weapon has unapplied mods, a row whose
+ * own action waits on the draft (`waits`: Equip, Unequip) has its Confirm
+ * refused with the reason and Discard in place of its Reset; every other row
+ * keeps its own commands. The order stays Confirm, Reset, Back.
  */
 export function benchCommands<C extends BenchCommand>(
     dirty: boolean,
     own: C[],
-    apply: C,
     discard: C,
-    back: C,
     waits: boolean,
 ): C[] {
-    if (!dirty) return own;
-    if (waits) return [apply, discard, back];
-    const action = own.find((c) => c.action === "confirm");
-    if (!action) return [apply, discard, back];
-    return [apply, { ...action, action: "reset", tone: undefined, click: true }, back];
+    if (!dirty || !waits) return own;
+    return [
+        ...own
+            .filter((c) => c.action === "confirm")
+            .map((c) => ({ ...c, deny: c.deny ?? DRAFT_REASON })),
+        discard,
+        ...own.filter((c) => c.action !== "confirm" && c.action !== "reset"),
+    ];
+}
+
+/** What Confirm on a row of a slot's mod picker does to the draft. */
+export type ModToggle =
+    { label: "Choose" | "Remove" | "Clear"; fit: Fit } | { label: "Choose"; deny: string };
+
+/**
+ * Confirm on a mod picker row only edits the draft, never applies: a tier not
+ * in the draft goes in (replacing the kind's drafted one; a new kind past the
+ * limit is refused), the drafted tier comes out, and None clears the kind.
+ * Null: None on an empty kind, nothing to do (the row has no Confirm).
+ */
+export function modToggle(draft: Fit, slot: AttachmentSlot, tier: number | null): ModToggle | null {
+    if (tier === null) {
+        if (!draft[slot]) return null;
+        const next = draftMod(draft, slot, null);
+        return "fit" in next ? { label: "Clear", fit: next.fit } : null;
+    }
+    if (draft[slot] === tier) {
+        const next = draftMod(draft, slot, null);
+        if ("fit" in next) return { label: "Remove", fit: next.fit };
+    }
+    const next = draftMod(draft, slot, tier);
+    return "fit" in next ? { label: "Choose", fit: next.fit } : { label: "Choose", ...next };
 }
