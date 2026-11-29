@@ -427,7 +427,7 @@
         --save-size: clamp(40px, 6vmin, 88px);
         position: fixed;
         right: calc(var(--save-size) * 0.7);
-        bottom: calc(var(--save-size) * 0.7);
+        bottom: calc(var(--footer-h, 0px) + var(--save-size) * 0.7);
         z-index: 60;
         width: var(--save-size);
         height: var(--save-size);
@@ -445,7 +445,7 @@
     }
 
     .save-indicator.above-pad {
-        bottom: calc(var(--save-size) * 0.7 + 32px);
+        bottom: calc(var(--footer-h, 0px) + var(--save-size) * 0.7 + 32px);
     }
 
     .save-indicator svg {
@@ -488,7 +488,7 @@
     .match-status {
         position: fixed;
         left: 50%;
-        bottom: 20px;
+        bottom: calc(var(--footer-h, 0px) + 20px);
         z-index: 60;
         display: flex;
         flex-wrap: wrap;
@@ -504,7 +504,7 @@
     }
 
     .match-status.above-pad {
-        bottom: 52px;
+        bottom: calc(var(--footer-h, 0px) + 52px);
     }
 
     /* The title screen keeps its footer along the bottom edge. */

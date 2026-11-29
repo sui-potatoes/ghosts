@@ -53,6 +53,7 @@ export function ScreenFrame({
     const store = useFocusStore();
     const here = location[location.length - 1];
     const trail = location.slice(0, -1);
+    useFooterHeight(root);
     return (
         <main ref={root} className="gui ui-zoom" data-overlay={overlay ? "" : undefined}>
             <i className="gui-corner" data-at="tl" aria-hidden />
@@ -101,6 +102,30 @@ export function ScreenFrame({
             <GuiSurface />
         </main>
     );
+}
+
+/**
+ * Publishes the command bar's height on the root as `--footer-h`, so overlays
+ * outside the frame (the saving spinner, the match search chip) can sit above
+ * it however tall it is. Cleared when the frame unmounts.
+ */
+function useFooterHeight(root: { current: HTMLElement | null }) {
+    useEffect(() => {
+        const bar = root.current?.querySelector<HTMLElement>(".gui-bar");
+        if (!bar) return;
+        const style = document.documentElement.style;
+        const sync = () =>
+            style.setProperty("--footer-h", `${bar.getBoundingClientRect().height}px`);
+        sync();
+        const observer = new ResizeObserver(sync);
+        observer.observe(bar);
+        window.addEventListener("resize", sync);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener("resize", sync);
+            style.removeProperty("--footer-h");
+        };
+    }, [root]);
 }
 
 type SiblingProps = {
