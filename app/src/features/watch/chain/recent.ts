@@ -10,7 +10,9 @@
  * start is older than that is read from its creating transaction instead (its
  * first version holds the players and the mode, its calls say whether it was
  * listed). A game from an invite code (`listed` false) is left out: it is
- * reachable by its link and in its players' own games. Also the live list's
+ * reachable by its link and in its players' own games. A game nobody may watch
+ * (`watchable` on the version its wrap-up read: a no-show, an abandon before the
+ * first turn, a retired level) is left out too. Also the live list's
  * read of `GameStarted`. The reads are passed in; tested with fakes in
  * `tests/watch-recent.test.ts`.
  */
@@ -18,6 +20,7 @@
 import type { ChainMode } from "../../../chain/bcs.ts";
 import type { GameEnding } from "../../../chain/ending.ts";
 import { ENDED_EVENT, STARTED_EVENT } from "../../../chain/watch-layout.ts";
+import { watchable, type WatchedGame } from "./watchable.ts";
 
 /** Rows on the first page of recent games, once unlisted games are left out. */
 export const RECENT_FIRST = 25;
@@ -71,6 +74,8 @@ export interface RecentReads {
     started(cursor: string | null): Promise<EventPage<StartedEvent>>;
     /** A game's players, mode and listing from its first version and creating calls; null when out of reach. */
     origin(gameId: string): Promise<GameOrigin | null>;
+    /** The game as its wrap-up read it (its last version), for `watchable`; null when out of reach. */
+    last(end: EndedEvent): Promise<WatchedGame | null>;
 }
 
 /** What a `listEvents` read returns, as far as this file reads it. */
@@ -248,18 +253,31 @@ export async function recentGames(reads: RecentReads, limit: number): Promise<Re
                 starts.has(e.gameId) ? null : reads.origin(e.gameId).catch(() => null),
             ),
         );
-        for (const [i, end] of fresh.entries()) {
+        const listed = fresh.flatMap((end, i) => {
             const origin = starts.get(end.gameId) ?? origins[i];
-            if (!origin?.listed || origin.players.length < 2) continue;
-            if (games.length >= want) return { games, more: true };
-            games.push({
-                gameId: end.gameId,
-                players: [origin.players[0], origin.players[1]],
-                mode: origin.mode,
-                ending: end.ending,
-                endedMs: end.endedMs,
-                digest: end.digest,
-            });
+            return origin?.listed && origin.players.length >= 2 ? [{ end, origin }] : [];
+        });
+        // Each listed game's last version says whether it may be watched: read a batch at
+        // a time, as many as the rows still wanted and one more (for "more").
+        for (let at = 0; at < listed.length;) {
+            const batch = listed.slice(at, at + Math.max(1, want + 1 - games.length));
+            at += batch.length;
+            const lasts = await Promise.all(
+                batch.map(({ end }) => reads.last(end).catch(() => null)),
+            );
+            for (const [i, { end, origin }] of batch.entries()) {
+                const last = lasts[i];
+                if (!last || !watchable(last, end.ending)) continue;
+                if (games.length >= want) return { games, more: true };
+                games.push({
+                    gameId: end.gameId,
+                    players: [origin.players[0], origin.players[1]],
+                    mode: origin.mode,
+                    ending: end.ending,
+                    endedMs: end.endedMs,
+                    digest: end.digest,
+                });
+            }
         }
         endCursor = ends.next;
         if (!endCursor) return { games, more: false };

@@ -79,11 +79,13 @@ import {
     missedByTurn,
     rankedDress,
     readStory,
+    senderSide,
     storyOutcome,
     watchOutcome,
     watchStart,
     type GameRecruit,
 } from "./record";
+import { watchable } from "./watchable";
 
 type Client = ReturnType<typeof useCurrentClient>;
 
@@ -218,7 +220,7 @@ async function liveByEvents(client: Client, now: number): Promise<Shown[]> {
         if (!object || object instanceof Error) return [];
         try {
             const game = Game.parse(object.content);
-            return offTheList(game, now) ? [] : [{ id: start.gameId, game }];
+            return offTheList(game, now) || !watchable(game) ? [] : [{ id: start.gameId, game }];
         } catch {
             return [];
         }
@@ -232,7 +234,7 @@ async function liveByType(client: Client, now: number): Promise<Shown[]> {
     const games = shared.flatMap(({ address, bcs }) => {
         try {
             const game = Game.parse(fromBase64(bcs));
-            return offTheList(game, now) ? [] : [{ id: address, game }];
+            return offTheList(game, now) || !watchable(game) ? [] : [{ id: address, game }];
         } catch {
             return [];
         }
@@ -295,6 +297,35 @@ async function originOf(arch: GameArchive, gameId: string): Promise<GameOrigin |
     return { players: game.players, mode: game.mode, listed: listedBy(created.calls) };
 }
 
+/** A finished game's last version, as its wrap-up read it, by game: it never changes. */
+const lastCache = new Map<string, Promise<ChainGame | null>>();
+
+/** The version of a game the transaction that wrapped it up read (from its effects); null when out of reach. */
+function lastOf(client: Client, arch: GameArchive, end: EndedEvent): Promise<ChainGame | null> {
+    let known = lastCache.get(end.gameId);
+    if (!known) {
+        known = (async () => {
+            const result = await client.core.getTransaction({
+                digest: end.digest,
+                include: { effects: true },
+            });
+            const tx = result.Transaction ?? result.FailedTransaction;
+            const id = BigInt(end.gameId);
+            const read = tx?.effects?.changedObjects.find((o) => BigInt(o.objectId) === id);
+            if (!read?.inputVersion) return null;
+            const bytes = await arch.objectAt(end.gameId, read.inputVersion);
+            return bytes ? Game.parse(bytes) : null;
+        })();
+        // Only what was read stays: a failed or empty read is tried again on the next refresh.
+        known.then(
+            (game) => game ?? lastCache.delete(end.gameId),
+            () => lastCache.delete(end.gameId),
+        );
+        lastCache.set(end.gameId, known);
+    }
+    return known;
+}
+
 /**
  * The latest finished games anyone may watch, newest first: `limit` rows (25 at first,
  * 50 with More), refreshed while the list is open and when the window comes back.
@@ -314,6 +345,7 @@ export function useRecentFinished(limit: number = RECENT_FIRST, enabled = true) 
                     ended: (cursor) => endedPage(client, cursor),
                     started: (cursor) => startedPage(client, cursor),
                     origin: (gameId) => originOf(arch, gameId),
+                    last: (end) => lastOf(client, arch, end),
                 },
                 limit,
             );
@@ -384,17 +416,22 @@ export function useYourGames(accountId: string | null | undefined, owner: string
                     }
                 }),
             );
-            const known = games.filter((g) => g !== null);
+            // How each ended: the ending `complete_game` announced; worked out from its calls when unread.
+            const known = games
+                .filter((g) => g !== null)
+                .map(({ f, game, announced }) => {
+                    const side = game.players.indexOf(accountId!);
+                    const sender =
+                        owner && f.sender.toLowerCase() === owner.toLowerCase() ? side : 1 - side;
+                    return { f, game, side, ending: announced ?? endingOf(game, f, sender) };
+                })
+                // A game nobody may watch (a no-show, left before the first turn) is not listed.
+                .filter(({ game, ending }) => watchable(game, ending));
             const everyone = await fetchPlayers(client, [
                 ...new Set(known.flatMap(({ game }) => game.players)),
             ]);
             const nameOfAccount = new Map(everyone.map((p) => [p.accountId, p.name]));
-            return known.map(({ f, game, announced }) => {
-                const side = game.players.indexOf(accountId!);
-                const sender =
-                    owner && f.sender.toLowerCase() === owner.toLowerCase() ? side : 1 - side;
-                // The ending `complete_game` announced; worked out from its calls when unread.
-                const ending = announced ?? endingOf(game, f, sender);
+            return known.map(({ f, game, side, ending }) => {
                 const result = resultFor(ending, game.players, side);
                 const opponent = nameOfAccount.get(game.players[1 - side]) ?? "A player";
                 const sideNames = game.players.map((id) => nameOfAccount.get(id) ?? "A player");
@@ -449,7 +486,8 @@ export type ChainOpened =
       }
     | { kind: "deploying"; gameId: string; until: number; sides: readonly [WatchSide, WatchSide] }
     | { kind: "unplayed"; gameId: string; title: string; line: string }
-    | { kind: "unavailable"; gameId: string }
+    /** Not to be watched: its history is gone (`history`), or nobody may watch it (`watchable`). */
+    | { kind: "unavailable"; gameId: string; why: "history" | "unwatchable" }
     | { kind: "missing" };
 
 /**
@@ -465,7 +503,7 @@ export async function openChainGame(
     const arch = archiveOf(client);
     const current = replay ? null : await readGameNow(client, gameId);
     const story = await readStory(arch, gameId, current);
-    if (story.kind === "unavailable") return { kind: "unavailable", gameId };
+    if (story.kind === "unavailable") return { kind: "unavailable", gameId, why: "history" };
 
     const game = story.last;
     const players = await fetchPlayers(client, game.players);
@@ -490,17 +528,23 @@ export async function openChainGame(
 
     if (story.kind === "deploying")
         return { kind: "deploying", gameId, until: deployUntil(game), sides };
-    if (story.kind === "unplayed") {
-        await readEnding(story.endTx);
-        const ended = outcome(game, story.endTx);
+    // It ended before play started: a side never deployed or revealed.
+    if (story.kind === "unplayed") return { kind: "unavailable", gameId, why: "unwatchable" };
+
+    const base = levelScene(story.first.map.id);
+    if (!base)
         return {
             kind: "unplayed",
             gameId,
-            title:
-                ended?.winner != null ? `${sides[ended.winner].name} won` : "No match was played",
-            line: ended?.reason ?? "The match ended before play started",
+            title: "This map is no longer available",
+            line: "The match was played on an earlier revision of its level",
         };
-    }
+    // Played, but nobody may watch it: left or forfeited before the first turn ended.
+    if (story.finished) await readEnding(story.endTx);
+    const ending =
+        (story.endTx ? announced.get(story.endTx.digest) : null) ??
+        endingOf(game, story.endTx, story.endTx ? senderSide(story.endTx.sender, owners) : null);
+    if (!watchable(game, ending)) return { kind: "unavailable", gameId, why: "unwatchable" };
 
     // A ranked game has no recruits: its units are named and dressed from their loadouts.
     const ranked = isRanked(story.first);
@@ -526,14 +570,6 @@ export async function openChainGame(
               ),
           };
     const squad = dress.squad;
-    const base = levelScene(story.first.map.id);
-    if (!base)
-        return {
-            kind: "unplayed",
-            gameId,
-            title: "This map is no longer available",
-            line: "The match was played on an earlier revision of its level",
-        };
     const start = watchStart(base, story.first, dress.names, dress.looks);
     const feed = new EventFeed(start, story.first, (scenario) => replayEncounter(scenario, []));
     const startUnits = new Map(unitsOnMap(story.first).map(({ unit }) => [unit.recruit, unit]));

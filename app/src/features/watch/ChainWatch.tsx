@@ -6,8 +6,9 @@
  * field follows it as it is played; rewind, pause and back to live work as in
  * a replay), else its replay from the game's versions. No wallet is needed. A
  * live game that ends while watched shows its result and offers the replay.
- * A game still picking squads holds on a card until play starts; one that
- * never started, or whose history is out of reach, says so plainly.
+ * A game still picking squads holds on a card until play starts; one nobody
+ * may watch (`watchable`: it never started, or ended before a turn was
+ * played), or whose history is out of reach, says so plainly.
  */
 
 import { useCurrentClient } from "@mysten/dapp-kit-react";
@@ -99,7 +100,13 @@ export default function ChainWatch() {
         case "unplayed":
             return <Notice leave={leave} headline={data.title} line={data.line} />;
         case "unavailable":
-            return (
+            return data.why === "unwatchable" ? (
+                <Notice
+                    leave={leave}
+                    headline="This match is not available"
+                    line="It ended before a turn was played"
+                />
+            ) : (
                 <Notice
                     leave={leave}
                     headline="This replay is no longer available"

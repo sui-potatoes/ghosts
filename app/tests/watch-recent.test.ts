@@ -21,7 +21,7 @@ import { Game, GameEnded, GameStarted } from "../src/chain/bcs.ts";
 import { endingFromEvents, type GameEnding } from "../src/chain/ending.ts";
 import { unitsOnMap } from "../src/chain/match-rules.ts";
 import { GAME_ENDED_TYPE, GAME_STARTED_TYPE } from "../src/chain/watch-layout.ts";
-import { GHOSTS } from "../src/constants.ts";
+import { GHOSTS, LEVELS } from "../src/constants.ts";
 import { endingText, modeText, recentRow, agoText } from "../src/features/watch/chain/list.ts";
 import {
     decodeEnded,
@@ -40,6 +40,7 @@ import {
     type StartedEvent,
 } from "../src/features/watch/chain/recent.ts";
 import { rankedDress, watchStart } from "../src/features/watch/chain/record.ts";
+import { watchable, type WatchedGame } from "../src/features/watch/chain/watchable.ts";
 import { offlineLine } from "../src/features/watch/failure.ts";
 import { forgetDeviceRecordings, OLD_RECORDINGS_KEY } from "../src/features/watch/forget.ts";
 import { recentQaRows } from "../src/features/watch/qa.ts";
@@ -126,6 +127,25 @@ const P = (n: number) => `0x${(1000 + n).toString(16).padStart(64, "0")}`;
 const STAKES = { $kind: "Stakes", Stakes: true } as StartedEvent["mode"];
 const won = (account: string) => ({ $kind: "Won", Won: account }) as GameEnding;
 
+/** A game's last version, as much of it as `watchable` reads. */
+const lastSeen = (
+    state: WatchedGame["state"]["$kind"],
+    turn: number,
+    { ending = won(P(0)), map = GHOSTS.preset }: { ending?: GameEnding; map?: string } = {},
+): WatchedGame =>
+    ({
+        state:
+            state === "Over"
+                ? { $kind: "Over", Over: ending }
+                : state === "Playing"
+                  ? { $kind: "Playing", Playing: { startedMs: 0n, missed: [0, 0] } }
+                  : { $kind: "Deploying", Deploying: { untilMs: 0n } },
+        turn,
+        map: { id: map },
+    }) as WatchedGame;
+/** A game played through, won on the field: anyone may watch it. */
+const PLAYED = lastSeen("Over", 8);
+
 /** A ledger of games: game n starts at checkpoint 10n and ends at 10n + 5 (newest last). */
 function ledger(
     count: number,
@@ -157,7 +177,11 @@ function ledger(
 /** Readers over a ledger, `size` events a page, newest first; counts what is read. */
 function reads(
     events: { starts: StartedEvent[]; ends: EndedEvent[] },
-    { size = 10, origins = new Map<string, GameOrigin | null>() } = {},
+    {
+        size = 10,
+        origins = new Map<string, GameOrigin | null>(),
+        lasts = new Map<string, WatchedGame | null>(),
+    } = {},
 ) {
     const log = { startPages: 0, endPages: 0, origins: [] as string[] };
     const page = <T>(list: T[], cursor: string | null): EventPage<T> => {
@@ -172,6 +196,7 @@ function reads(
             log.origins.push(gameId);
             return origins.get(gameId) ?? null;
         },
+        last: async (end) => (lasts.has(end.gameId) ? lasts.get(end.gameId)! : PLAYED),
     };
     return { r, log };
 }
@@ -277,6 +302,7 @@ test("recent games: empty pages from a bounded scan are read past; a game ended 
         },
         started: async () => ({ items: events.starts, next: null }),
         origin: async () => null,
+        last: async () => PLAYED,
     };
     const { games } = await recentGames(r, RECENT_FIRST);
     assert.equal(calls, 3);
@@ -284,6 +310,54 @@ test("recent games: empty pages from a bounded scan are read past; a game ended 
         games.map((g) => g.gameId),
         [2, 1, 0].map(id),
     );
+});
+
+test("recent games: a game nobody may watch is left out, and the rows still fill to 25", async () => {
+    const events = ledger(40);
+    const lasts = new Map<string, WatchedGame | null>([
+        // the other side never revealed: no turn was played
+        [id(39), lastSeen("Over", 0, { ending: { $kind: "NoShow", NoShow: P(79) } as GameEnding })],
+        // left before the first turn ended
+        [
+            id(38),
+            lastSeen("Over", 0, { ending: { $kind: "Abandoned", Abandoned: P(76) } as GameEnding }),
+        ],
+        // played on a retired revision of its level
+        [id(37), lastSeen("Over", 12, { map: LEVELS.retired[0] })],
+        // its last version is out of reach: it could not be opened either
+        [id(36), null],
+        // left after a few turns: a match was played
+        [
+            id(35),
+            lastSeen("Over", 4, { ending: { $kind: "Abandoned", Abandoned: P(70) } as GameEnding }),
+        ],
+    ]);
+    const ends = events.ends.map((e) =>
+        e.gameId === id(39)
+            ? { ...e, ending: { $kind: "NoShow", NoShow: P(79) } as GameEnding }
+            : e.gameId === id(38) || e.gameId === id(35)
+              ? {
+                    ...e,
+                    ending: {
+                        $kind: "Abandoned",
+                        Abandoned: P(e.gameId === id(38) ? 76 : 70),
+                    } as GameEnding,
+                }
+              : e,
+    );
+    const { r } = reads({ ...events, ends }, { lasts });
+    const { games, more } = await recentGames(r, RECENT_FIRST);
+    assert.equal(games.length, RECENT_FIRST);
+    assert.equal(more, true);
+    assert.deepEqual(
+        games.slice(0, 3).map((g) => g.gameId),
+        [35, 34, 33].map(id),
+    );
+    assert.ok(!games.some((g) => [36, 37, 38, 39].map(id).includes(g.gameId)));
+
+    const all = await recentGames(reads({ ...events, ends }, { lasts }).r, RECENT_CAP);
+    assert.equal(all.games.length, 36, "40 ended, 4 not to be watched");
+    assert.equal(all.more, false);
 });
 
 test("the live list's starts: the newest listed ones, at most the count asked for", async () => {
@@ -567,6 +641,7 @@ function readsFor(n: number, unlisted = 0, calls: string[] = []): RecentReads {
         ended: (cursor) => page(ends, decodeEnded, cursor),
         started: (cursor) => page(starts, decodeStarted, cursor),
         origin: async () => null,
+        last: async () => PLAYED,
     };
 }
 
@@ -667,6 +742,53 @@ test("events newest first: any failure but OUT_OF_RANGE is an error, also from t
         },
         started: async () => ({ items: [], next: null }),
         origin: async () => null,
+        last: async () => PLAYED,
     };
     await assert.rejects(recentGames(reads, RECENT_FIRST), unavailable);
+});
+
+// === Who may watch ===
+
+test("watchable: a live game once both squads are on the map, not while a side still deploys", () => {
+    assert.equal(watchable(lastSeen("Playing", 0)), true, "the first turn is being played");
+    assert.equal(watchable(lastSeen("Playing", 7)), true);
+    assert.equal(watchable(lastSeen("Deploying", 0)), false, "a side has not deployed or revealed");
+    assert.equal(watchable(RANKED_GAME), RANKED_GAME.state.$kind === "Playing");
+});
+
+test("watchable: a finished game only when a turn was played", () => {
+    const over = (kind: string, value: unknown, turn: number) =>
+        watchable(lastSeen("Over", turn, { ending: { $kind: kind, [kind]: value } as GameEnding }));
+    assert.equal(over("NoShow", P(1), 0), false, "the other player never joined");
+    assert.equal(over("NobodyShowed", true, 0), false);
+    assert.equal(over("Abandoned", P(1), 0), false, "left before the first turn ended");
+    assert.equal(over("Abandoned", P(1), 1), true);
+    assert.equal(over("Forfeited", P(1), 0), false);
+    assert.equal(over("Forfeited", P(1), 6), true);
+    assert.equal(over("Won", P(0), 0), true, "decided on the field in the first turn");
+    assert.equal(over("Won", P(0), 14), true);
+    assert.equal(over("Draw", true, 9), true);
+    assert.equal(over("Stalemate", true, 60), true);
+});
+
+test("watchable: the ending announced counts for a game deleted in the transaction that ended it", () => {
+    const abandoned = { $kind: "Abandoned", Abandoned: P(0) } as GameEnding;
+    // left while squads were being picked: the last version still says Deploying
+    assert.equal(watchable(lastSeen("Deploying", 0), abandoned), false);
+    assert.equal(watchable(lastSeen("Playing", 0), abandoned), false);
+    assert.equal(watchable(lastSeen("Playing", 5), abandoned), true);
+    const noShow = { $kind: "NoShow", NoShow: P(1) } as GameEnding;
+    assert.equal(watchable(lastSeen("Deploying", 0), noShow), false);
+});
+
+test("watchable: never a game on a retired revision of its level", () => {
+    for (const retired of LEVELS.retired)
+        assert.equal(watchable(lastSeen("Over", 20, { map: retired })), false, retired);
+    assert.equal(watchable(lastSeen("Playing", 3, { map: LEVELS.retired[0] })), false);
+    assert.equal(watchable(lastSeen("Over", 20, { map: LEVELS.nightShift })), true);
+    assert.equal(watchable(lastSeen("Over", 20, { map: GHOSTS.preset })), true);
+    // the same id however it is written
+    const short = LEVELS.retired[0].replace(/^0x0*/, "0x").toUpperCase().replace("0X", "0x");
+    assert.equal(watchable(lastSeen("Over", 20, { map: short })), false);
+    assert.equal(watchable(lastSeen("Over", 20, { map: id(7) }), null, [id(7)]), false);
 });
