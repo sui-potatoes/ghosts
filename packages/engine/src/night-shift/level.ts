@@ -12,16 +12,16 @@
  *     1 ,,....,,KKKx-#%#-#%%#  % empty building interior (Unwalkable)
  *     2 ,,....,,::::-#%#-#%%#  K vehicle (Unwalkable, low rim)  V vending (Wall)
  *     3 ,,....i,BBBB-###-####  F built-in fridge/chiller  S stock
- *     4 ,,....,,---i-x-x-x---  c cigarettes  t terminal  a ATM
+ *     4 ,,....,,-----x-x-x---  c cigarettes  t terminal  a ATM
  *     5 ,s....,,KKK--------##  C counter  k self-checkout
  *     6 ,,....,,KKK-x--xi--##  g gondola  z freezer  m magazines
- *     7 ,,....,,##FFFSdS#--##  p packing table  T toilet  d door
- *     8 ,,...w,,#T_____=S--##  x AC, crates, bin bank (cover)
+ *     7 ,,....,V##FFFSdS#--##  p packing table  T toilet  d door
+ *     8 ,,...w,V#T_____=S--##  x AC, crates, bin bank (cover)
  *     9 ,,....,,F_ggg___#-x--  w roadworks  i pole/lamp  s sign
  *    10 ,,====,,F_____C_c--##  A car park (side A)  B depot (B)
  *    11 ,,....i,F_ggg_C_c--##
- *    12 ,,....,VF_____C_c--##
- *    13 ,,....,VF_ggg_k_t--##
+ *    12 ,,....,,F_____C_c--##
+ *    13 ,,....,,F_ggg_k_t--##
  *    14 ,,....,,d_____k_a-x--
  *    15 ,,....,,#zmm_p__#--##
  *    16 ,,...K,,:::::x::::-##

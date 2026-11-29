@@ -10,6 +10,10 @@ import { cityBlocks } from "./city-blocks.ts";
 import { PropAssets } from "./scene/prop-assets.ts";
 import { Destruction, loadDestruction, MAX_DEBRIS } from "./scene/destruction.ts";
 import { cracksWhenDamaged } from "./scene/prop-deformation.ts";
+import { PropBatch } from "./scene/prop-batch.ts";
+import { officePlan } from "./office/plan.ts";
+import { Encounter } from "./game.ts";
+import { nightShiftScenario } from "./night-shift/scenario.ts";
 import { propHealth, type MapProp } from "./environment.ts";
 
 test("all prop templates build finite fractures and stay clear of walking cells and buildings", () => {
@@ -228,5 +232,189 @@ test("a crate takes four standard hits, shedding separate boards on the second a
       const expectedPieces = hp > 0 ? index : destruction.assets.get(prop).fragments.length;
       assert.equal(destruction.stats.debris, expectedPieces, `hit ${index + 1}`);
     }
+  } finally { destruction.dispose(); }
+});
+
+test("prop batch maps each owner to its own index range and empties only that range on release", () => {
+  const paint = new T.MeshStandardMaterial(), other = new T.MeshStandardMaterial();
+  const glass = new T.MeshStandardMaterial({ transparent: true });
+  const scene = new T.Group(), batch = new PropBatch<string>();
+  const part = (x: number, material: T.Material, indexed = true) => {
+    const box = new T.BoxGeometry(1, 1, 1), mesh = new T.Mesh(indexed ? box : box.toNonIndexed(), material);
+    mesh.position.x = x; mesh.castShadow = true; mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  };
+  const a = [part(0, paint), part(2, paint)], b = [part(10, paint, false)], pane = part(4, glass), loose = part(6, other);
+  try {
+    batch.add("a", [...a, pane]); batch.add("b", b); batch.add("c", [loose]);
+    scene.add(batch.group); batch.build();
+    // The non-indexed box is given an index and joins the rest; a material with one mesh makes no batch.
+    assert.deepEqual(batch.stats, { owners: 2, batches: 1 });
+    assert(!batch.has("c") && loose.visible, "a lone mesh keeps drawing itself");
+    assert(pane.visible, "transparent parts are never batched");
+    assert([...a, ...b].every((mesh) => !mesh.visible), "batched meshes stop drawing themselves");
+    const merged = batch.group.children[0] as T.Mesh, index = merged.geometry.index!, per = a[0].geometry.index!.count;
+    assert.equal(merged.material, paint);
+    assert(merged.castShadow && merged.receiveShadow);
+    assert.equal(index.count, per * 3);
+    const drawn = (start: number) => [...index.array.slice(start, start + per)].some((v) => v !== 0);
+    assert(drawn(0) && drawn(per) && drawn(per * 2));
+    const bounds = new T.Box3().setFromBufferAttribute(merged.geometry.getAttribute("position") as T.BufferAttribute);
+    assert.deepEqual([bounds.min.x, bounds.max.x], [-0.5, 10.5], "vertices are baked where the meshes stand");
+    const version = index.version, built = [...index.array];
+    assert(batch.release("a"));
+    assert(a.every((mesh) => mesh.visible) && !b[0].visible);
+    assert(!drawn(0) && !drawn(per) && drawn(per * 2), "only the released owner's triangles collapse");
+    assert(index.version > version, "the index buffer is uploaded again");
+    assert(!batch.release("a") && !batch.has("a") && batch.has("b"));
+    assert.deepEqual(batch.stats, { owners: 1, batches: 1 });
+    const released = index.version;
+    assert(batch.restore("a") && batch.has("a"), "a released owner can be put back");
+    assert(a.every((mesh) => !mesh.visible) && drawn(0) && drawn(per) && drawn(per * 2));
+    assert(index.version > released && !batch.restore("a"));
+    assert.deepEqual([...index.array], built, "the indices come back exactly as they were built");
+    batch.forget("a");
+    assert(a.every((mesh) => mesh.visible) && !drawn(0) && !drawn(per) && drawn(per * 2));
+    assert(!batch.restore("a") && !batch.has("a"), "a forgotten owner never comes back");
+    batch.clear();
+    assert(b[0].visible && batch.group.children.length === 0);
+  } finally { batch.clear(); paint.dispose(); other.dispose(); glass.dispose(); }
+});
+
+test("intact props draw from shared batches until they are hit, and come back only on a reset", async () => {
+  await loadDestruction();
+  const map = new TacticalMap(koraPlan), destruction = new Destruction(map, () => {});
+  const meshes = (id: string, visible: boolean) => {
+    const prop = map.props.find((p) => p.id === id)!, list: T.Mesh[] = [];
+    destruction.group.getObjectByName(`${prop.kind} / ${id}`)!.traverse((o) => {
+      if (o instanceof T.Mesh && o.visible === visible) list.push(o);
+    });
+    return list;
+  };
+  try {
+    const { owners, batches } = destruction.batched;
+    assert(owners > 0 && batches > 0);
+    const batchGroup = destruction.group.getObjectByName("Intact prop batches")!;
+    assert.equal(batchGroup.children.length, batches);
+    for (const prop of map.props.filter((p) => p.storefront))
+      assert.equal(meshes(prop.id, false).length, 0, "storefront glazing stays on its own meshes");
+    const target = map.props.find((p) => !p.storefront && !p.support && meshes(p.id, false).length > 0 &&
+      !map.props.some((other) => other.support === p.id))!;
+    const hidden = meshes(target.id, false);
+    const triangles = () => batchGroup.children.reduce((n, o) => {
+      const index = (o as T.Mesh).geometry.index!.array;
+      let live = 0;
+      for (let i = 0; i < index.length; i += 3) if (index[i] !== index[i + 1]) live++;
+      return n + live;
+    }, 0);
+    const before = triangles(), own = hidden.reduce((n, mesh) => n + mesh.geometry.index!.count / 3, 0);
+    const changes = map.damageProp(target.id, 1, "blast");
+    assert(!changes[0].destroyed);
+    map.applyPropDamage(changes); destruction.apply(changes, new T.Vector3(0, 1, 3));
+    assert.equal(destruction.batched.owners, owners - 1, "one hit takes exactly that prop out");
+    assert.equal(meshes(target.id, false).length, 0, "its own meshes draw again");
+    assert.equal(before - triangles(), own, "and exactly its triangles leave the batches");
+    destruction.reset(map);
+    assert.equal(destruction.batched.owners, owners - 1, "a damaged prop is restored on its own meshes");
+    destruction.reset(new TacticalMap(koraPlan));
+    assert.deepEqual(destruction.batched, { owners, batches });
+    assert.equal(triangles(), before);
+    const kill = map.props.find((p) => p.id !== target.id && !p.storefront && !p.support && meshes(p.id, false).length > 0 &&
+      !map.props.some((other) => other.support === p.id))!;
+    const killed = meshes(kill.id, false).reduce((n, mesh) => n + mesh.geometry.index!.count / 3, 0);
+    const fresh = new TacticalMap(koraPlan), destroyed = fresh.damageProp(kill.id, 999, "blast");
+    assert(destroyed[0].destroyed);
+    fresh.applyPropDamage(destroyed); destruction.apply(destroyed, new T.Vector3(0, 1, 3));
+    assert.equal(before - triangles(), killed, "a prop destroyed outright leaves no triangles behind");
+    assert(destruction.stats.debris > 0 && !destruction.isPropVisible(kill.id));
+    assert.equal(destruction.batched.owners, owners - destroyed.length);
+  } finally { destruction.dispose(); }
+});
+
+test("a prop leaves the batches to fade, returns when it stands again, and stays out once hit", async () => {
+  await loadDestruction();
+  const map = new TacticalMap(officePlan), destruction = new Destruction(map, () => {});
+  try {
+    const { owners } = destruction.batched;
+    assert(owners > 0);
+    const wall = officePlan.props!.find((p) => p.kind === "office-steel-wall")!;
+    const at = destruction.group.getObjectByName(`${wall.kind} / ${wall.id}`)!.position.clone().setY(1);
+    // A view straight through the wall, from either side of it.
+    for (const axis of [new T.Vector3(6, 0, 0), new T.Vector3(0, 0, 6)])
+      destruction.syncOfficeVisibility(at.clone().add(axis), [at.clone().sub(axis)], 1 / 60);
+    assert(destruction.batched.owners < owners, "the wall in the way leaves the batches");
+    let faded = 0;
+    for (const root of destruction.group.children) {
+      const own: T.Mesh[] = [];
+      root.traverse((o) => { if (o instanceof T.Mesh) own.push(o); });
+      if (!own.some((mesh) => (mesh.material as T.Material).userData.cutawayBaseOpacity !== undefined)) continue;
+      faded++;
+      assert(own.every((mesh) => mesh.visible), `${root.name} fades on its own meshes`);
+    }
+    assert(faded > 0);
+
+    const root = destruction.group.getObjectByName(`${wall.kind} / ${wall.id}`)!;
+    const own = () => { const list: T.Mesh[] = []; root.traverse((o) => { if (o instanceof T.Mesh) list.push(o); }); return list; };
+    const copied = () => own().filter((mesh) => (mesh.material as T.Material).userData.cutawayBaseOpacity !== undefined).length;
+    const batches = destruction.group.getObjectByName("Intact prop batches")!;
+    const triangles = () => batches.children.reduce((n, o) => {
+      const index = (o as T.Mesh).geometry.index!.array;
+      let live = 0;
+      for (let i = 0; i < index.length; i += 3) if (index[i] !== index[i + 1]) live++;
+      return n + live;
+    }, 0);
+    const versions = () => batches.children.reduce((n, o) => n + (o as T.Mesh).geometry.index!.version, 0);
+    const far = at.clone().setY(40), clear = () => destruction.syncOfficeVisibility(far, [far.clone().setY(39)], 1 / 60);
+    const through = () => destruction.syncOfficeVisibility(at.clone().add(new T.Vector3(6, 0, 0)), [at.clone().sub(new T.Vector3(6, 0, 0))], 1 / 60);
+    const fadedTriangles = triangles();
+    let disposed = 0;
+    for (const mesh of own()) (mesh.material as T.Material).addEventListener("dispose", () => disposed++);
+    // Nothing in the way any more: every fade runs back to full.
+    for (let i = 0; i < 30; i++) clear();
+    assert.equal(destruction.batched.owners, owners, "everything that faded is back in the batches");
+    assert(triangles() > fadedTriangles);
+    assert(own().some((mesh) => !mesh.visible) && copied() === 0, "on the materials it had before the fade");
+    assert.equal(disposed, own().length, "and its fade copies are released");
+    const settled = versions();
+    for (let i = 0; i < 5; i++) clear();
+    assert.equal(versions(), settled, "standing in full costs nothing per frame");
+
+    through();
+    assert(destruction.batched.owners < owners, "it fades a second time");
+    assert(own().every((mesh) => mesh.visible) && copied() === own().length);
+    for (let i = 0; i < 30; i++) clear();
+    assert.equal(destruction.batched.owners, owners, "and returns a second time");
+
+    // Hit while faded: it stays on its own meshes when the fade ends.
+    through();
+    const changes = map.damageProp(wall.id, 1, "blast");
+    assert(changes.length > 0 && !changes.some((change) => change.destroyed));
+    map.applyPropDamage(changes); destruction.apply(changes, new T.Vector3(0, 1, 3));
+    for (let i = 0; i < 30; i++) clear();
+    assert.equal(destruction.batched.owners, owners - changes.length, "everything else returns, a damaged prop never does");
+    assert(own().every((mesh) => mesh.visible));
+  } finally { destruction.dispose(); }
+});
+
+test("a batched shop door still slides: its leaves are never in a batch, its frame is", async () => {
+  await loadDestruction();
+  const game = new Encounter(nightShiftScenario()), destruction = new Destruction(game.map, () => {});
+  try {
+    const door = game.map.props.find((p) => p.kind === "shop-auto-door")!;
+    const root = destruction.group.getObjectByName(`${door.kind} / ${door.id}`)!;
+    const leaves: T.Object3D[] = [];
+    root.traverse((o) => { if (o.userData.door) leaves.push(o); });
+    assert(leaves.length > 0);
+    const hidden = () => { let n = 0; root.traverse((o) => { if (o instanceof T.Mesh && !o.visible) n++; }); return n; };
+    const rest = leaves.map((leaf) => leaf.position.x), frame = hidden();
+    assert(frame > 0, "the door's fixed parts draw from the batches");
+    for (const leaf of leaves) leaf.traverse((o) => assert(o.visible, "a leaf draws itself"));
+    // A unit a step out from the door, seen from straight above it: nothing stands in the way.
+    const at = root.position.clone().add(new T.Vector3(0, 0, 1).applyQuaternion(root.quaternion));
+    const camera = at.clone().setY(40);
+    for (let i = 0; i < 60; i++) destruction.syncOfficeVisibility(camera, [at, at], 1 / 60);
+    assert(leaves.every((leaf, i) => leaf.position.x !== rest[i]), "the leaves slid open");
+    assert.equal(hidden(), frame, "and the frame stayed where it was drawn from");
   } finally { destruction.dispose(); }
 });

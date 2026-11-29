@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 import * as T from "three";
-import { LOOK } from "./look";
-import { AIR_FADE, GLOW_LAMPS, WEATHER_CONES } from "./precipitation";
+import { LOOK } from "./look.ts";
+import { AIR_FADE, GLOW_LAMPS, WEATHER_CONES } from "./precipitation.ts";
 
 /** Height of a street lamp's head: where its light volume starts. */
 const CONE_HEIGHT = 4.1;
@@ -11,8 +11,15 @@ const CONE_HEIGHT = 4.1;
 type Uniforms = Record<string, T.IUniform>;
 type Shader = Parameters<T.Material["onBeforeCompile"]>[0];
 
-/** A street lamp head the scenery reports in `scene.userData.lamps`: x, y, z, colour. */
-export type LampHead = readonly [number, number, number, number];
+/**
+ * A street lamp head the scenery reports in `scene.userData.lamps`: x, y, z, colour, and
+ * optionally how bright its light volume is against a plain street lamp's (1). The volume
+ * reaches from the head to the ground, as wide as it is tall in the street lamp's proportion.
+ */
+export type LampHead = readonly [number, number, number, number, number?];
+
+/** Seconds of scene time, set on every drawn frame (`StreetAir.update`): for materials that blink or drift without a loop of their own. */
+export const streetClock = { value: 0 };
 
 /** 1 while the street's lamps are on: lit window panes follow it. One encounter runs at a time. */
 const paneNight = { value: 1 };
@@ -124,7 +131,9 @@ export class StreetAir {
   /** Materials carrying the street's patch so far (QA: grows when debris joins). */
   patched = 0;
   private readonly surface: Uniforms;
+  private readonly heightFog: boolean;
   private readonly heads: LampHead[];
+  private hazeDensity: number = LOOK.heightFog.density;
   private readonly signs: T.MeshBasicMaterial[];
 
   /**
@@ -137,8 +146,9 @@ export class StreetAir {
     scene: T.Scene,
     depth: Uniforms = {},
     roof: Uniforms = {},
-    private readonly heightFog = true,
+    heightFog = true,
   ) {
+    this.heightFog = heightFog;
     this.surface = {
       roofMap: { value: null },
       roofMatrix: { value: new T.Matrix4() },
@@ -169,6 +179,17 @@ export class StreetAir {
 
     this.heads = (scene.userData.lamps ?? []).slice(0, WEATHER_CONES);
     this.signs = scene.userData.nightSigns ?? [];
+    // A scene may set its own haze: where the height fog comes in and how dense it is there.
+    const haze = scene.userData.heightFog as
+      | { clear?: readonly [number, number]; density?: number; cap?: number }
+      | undefined;
+    if (haze?.clear)
+      this.surface.hfClear.value.set(
+        haze.clear[0],
+        haze.clear[1],
+        haze.cap ?? LOOK.heightFog.cap,
+      );
+    this.hazeDensity = haze?.density ?? LOOK.heightFog.density;
     for (const sign of this.signs)
       sign.userData.dayColor ??= sign.color.clone();
     const geometry = new T.ConeGeometry(
@@ -186,9 +207,20 @@ export class StreetAir {
     );
     const place = new T.Matrix4(),
       tint = new T.Color();
-    this.heads.forEach(([x, y, z, color], i) => {
-      this.cones.setMatrixAt(i, place.makeTranslation(x, y, z));
-      this.cones.setColorAt(i, tint.setHex(color));
+    const size = new T.Vector3(),
+      turn = new T.Quaternion();
+    this.heads.forEach(([x, y, z, color, gain = 1], i) => {
+      // The district's own lamps stand at the volume's authored height; a taller fixture's volume grows with it.
+      const scale = Math.abs(y - CONE_HEIGHT) < 0.1 ? 1 : y / CONE_HEIGHT;
+      this.cones.setMatrixAt(
+        i,
+        place.compose(
+          size.set(x, y, z),
+          turn,
+          new T.Vector3(scale, scale, scale),
+        ),
+      );
+      this.cones.setColorAt(i, tint.setHex(color).multiplyScalar(gain));
       this.light.coneHeads.value[i].set(x, y, z);
     });
     this.cones.name = "Street lamp light volumes";
@@ -240,13 +272,15 @@ export class StreetAir {
       ? fog.color.r * 0.2126 + fog.color.g * 0.7152 + fog.color.b * 0.0722
       : 0;
     this.surface.hfDensity.value = this.heightFog
-      ? LOOK.heightFog.density / (1 + LOOK.heightFog.bright * luminance)
+      ? this.hazeDensity / (1 + LOOK.heightFog.bright * luminance)
       : 0;
     this.light.hfLamps.value.forEach(
       (lamp) => (lamp.w = lit ? LOOK.heightFog.glow : 0),
     );
-    this.heads.forEach(([, , , color], i) =>
-      this.light.coneColors.value[i].setHex(lit ? color : 0),
+    this.heads.forEach(([, , , color, gain = 1], i) =>
+      this.light.coneColors.value[i]
+        .setHex(lit ? color : 0)
+        .multiplyScalar(gain),
     );
     paneNight.value = lit ? 1 : 0;
     for (const sign of this.signs)
@@ -262,6 +296,7 @@ export class StreetAir {
 
   /** Drift the volumes' noise; call only from a frame that is being drawn anyway. */
   update(time: number) {
+    streetClock.value = time;
     this.cones.material.uniforms.time.value = time;
   }
 
@@ -409,11 +444,15 @@ function coneMaterial(depth: Uniforms) {
       void main() {
         vec3 toEye = cameraPosition - vWorld;
         float reach = length(toEye);
-        // Thick through the middle, nothing at the silhouette: it reads as a volume, not a shell.
-        float body = smoothstep(0., .85, abs(dot(normalize(vNormal), toEye / reach)));
-        // Brightest under the head, thinning toward the ground.
-        float fall = mix(1., .16, smoothstep(0., .95, vDown)) * smoothstep(1., .8, vDown) * smoothstep(0., .04, vDown);
-        float drift = .78 + .22 * sin(vWorld.x * 2.3 + time * .35) * sin(vWorld.y * 1.9 - time * .8 + vWorld.z * 1.4);
+        // A volume has no outline: what the eye sees through its middle is deep, what grazes its
+        // side is nothing, so brightness goes to zero at the silhouette and gathers on the axis.
+        float facing = abs(dot(normalize(vNormal), toEye / reach));
+        float body = facing * facing * smoothstep(0., .5, facing);
+        // Densest under the head, gone well before the ground.
+        float fall = pow(1. - vDown, 1.7) * smoothstep(0., .07, vDown);
+        // Slow uneven haze, two scales, so it never reads as a clean shape.
+        float drift = .62 + .38 * (.5 + .5 * sin(vWorld.x * 1.7 + vWorld.y * 1.1 + time * .3) * sin(vWorld.z * 1.9 - vWorld.y * 2.3 - time * .55))
+          * (.75 + .25 * sin(vWorld.x * 5.3 - vWorld.z * 4.1 + vWorld.y * 3.7 + time * .9));
         float air = exp(-density * density * reach * reach) * smoothstep(1.5, 5., reach);
         float meet = airFade(vDepth, ${LOOK.cones.soft.toFixed(2)}, 0.);
         gl_FragColor = vec4(vTint * (intensity * body * fall * drift * air * meet), 1.);

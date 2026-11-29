@@ -13,7 +13,8 @@
 import * as T from "three";
 import { paintBox } from "../road-paint.ts";
 import { drawFront, FRONT, pickFront, type Brush } from "./fronts.ts";
-import { C, H, type Build } from "./kit.ts";
+import { BACK, C, H, type Build } from "./kit.ts";
+import { buildVending, VENDING_DISPLAY, VENDING_HALF_DEPTH, VENDING_SHELLS, VENDING_SPILL } from "../scene/vending-machine.ts";
 
 const glow = (b: Build, color: number, strength = 1.2) => b.kit.material(color, 0, 0.4, strength, color);
 
@@ -421,9 +422,29 @@ export function shell(b: Build, kind: Shell, plinth = false) {
 // ---------------------------------------------------------------------------
 // Vending machines: wall-backed cells, back on the north edge, front (+z) the lit window.
 
-/** `drinks`: a cabinet with three lit rows (blue strip cold, red strip hot). `tobacco`: dark cabinet, a grid of packs. */
+/**
+ * `drinks`: the street's own machine (`scene/vending-machine.ts`, the one beside Black Rain's
+ * shops), backed against the cell's north edge, its display off by day and a short light spilled
+ * on the pavement in front. `tobacco`: dark cabinet, a grid of packs.
+ */
 export function vending(b: Build, style: "drinks" | "tobacco") {
-  const drinks = style === "drinks";
+  if (style === "drinks") {
+    const z0 = BACK + VENDING_HALF_DEPTH;
+    const shell = b.kit.material(VENDING_SHELLS[b.variant % VENDING_SHELLS.length], 0.2, 0.55);
+    const display = b.kit.material(VENDING_DISPLAY.color, 0, VENDING_DISPLAY.roughness, VENDING_DISPLAY.glow, VENDING_DISPLAY.emissive, "dayOff");
+    buildVending({
+      shell: (x, y, z, w, h, d) => b.box(x, y, z0 + z, w, h, d, shell),
+      display: (x, y, z, w, h, d) => b.box(x, y, z0 + z, w, h, d, display),
+      product: (x, y, z, w, h, d, color) => b.box(x, y, z0 + z, w, h, d, b.kit.material(color, 0.1, 0.6)),
+      label: (x, y, z, w, h) => b.sign("drinks", x, y, z0 + z + 0.002, w, h),
+      tray: (x, y, z, w, h, d) => b.box(x, y, z0 + z, w, h, d, b.kit.material(0x15191c, 0, 0.9)),
+      coins: (x, y, z, w, h, d) => b.box(x, y, z0 + z, w, h, d, b.steel),
+    });
+    b.root.userData.light = { ...VENDING_SPILL, at: [VENDING_SPILL.at[0], VENDING_SPILL.at[1], z0 + VENDING_SPILL.at[2]], dayOff: true };
+    return;
+  }
+  // Drinks returned above: what follows is the tobacco cabinet, on the builder both once shared.
+  const drinks = false as boolean;
   const body = b.kit.material(drinks ? b.pick([0xe8e8e4, 0x2f5f9a, 0xb8322a]) : 0x3a3530, 0.3, 0.5);
   const window = b.kit.material(0xd8eef0, 0, 0.4, 1.1, 0xc8eeec);
   const w = drinks ? 1.0 : 0.85, d = 0.72, z = -0.6 + d / 2, front = -0.6 + d;

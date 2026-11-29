@@ -51,6 +51,8 @@ export interface Rig {
   clips: Map<string, T.AnimationClip>;
   action: T.AnimationAction | null;
   fading?: T.AnimationAction;
+  /** The sole correction measured for a held pose: reused while that pose is held on the same ground. */
+  soleRest?: { action: T.AnimationAction; time: number; ground: number; lift: number };
   smoking?: SmokingEffect;
   busy: boolean;
   dead: boolean;
@@ -286,10 +288,19 @@ export function updateHuman(r: Rig, dt: number, terrain?: (x: number, z: number)
   // and also guard interpolation between poses. Never pull lifted feet down.
   r.model.position.y = 0;
   if (!r.dead && (r.model.userData.fieldKit || (r.fading && r.fading.getEffectiveWeight() > 0))) {
-    const skin = r.model.getObjectByName('Blackline_Face') as T.SkinnedMesh;
+    // A held pose (an aim, a hunker, a frozen idle) with nothing blending into it does not move:
+    // the sole height measured for it once (a pass over the skinned soles on the CPU) still holds.
+    const fading = !!r.fading && r.fading.getEffectiveWeight() > 0;
+    const held = r.action && r.action.paused && !fading ? r.action : null;
     const ground = r.root.getWorldPosition(r.hipScratch).y;
-    const penetration = ground + .001 - soleMinimum(skin);
-    if (penetration > 0) r.model.position.y = penetration;
+    const rest = r.soleRest;
+    if (held && rest && rest.action === held && rest.time === held.time && rest.ground === ground) r.model.position.y = rest.lift;
+    else {
+      const skin = r.model.getObjectByName('Blackline_Face') as T.SkinnedMesh;
+      const penetration = ground + .001 - soleMinimum(skin);
+      if (penetration > 0) r.model.position.y = penetration;
+      r.soleRest = held ? { action: held, time: held.time, ground, lift: r.model.position.y } : undefined;
+    }
   }
   // The renderer updates the full hierarchy once. Root correction only needs the hip ancestor chain.
   // Gameplay owns travel; prevent motion-capture root drift from moving a unit off its grid cell.

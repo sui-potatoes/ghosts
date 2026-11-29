@@ -79,6 +79,9 @@ export const SHOP_VARIANTS = 4;
  */
 export class ShopAssets {
   private readonly kit = new Kit();
+
+  /** The shared material a flat painted part of a finished piece draws with (`Kit.flat`). */
+  flat(material: T.Material) { return this.kit.flat(material); }
   private readonly templates = new Map<string, T.Group>();
   private readonly partTemplates = new Map<string, T.Group>();
 

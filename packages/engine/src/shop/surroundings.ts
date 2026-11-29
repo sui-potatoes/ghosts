@@ -13,6 +13,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { propRandom } from "../environment.ts";
 import { drawFront, drawUpper, FRONT, GLOWS, pickFront, type Brush, type FrontKind } from "./fronts.ts";
 import { SignAtlas } from "./signs.ts";
+import { LOOK } from "../scene/look.ts";
+import { litPanes } from "../scene/street-air.ts";
 
 export type SurroundSide = "street" | "buildings" | "none";
 export interface Surroundings {
@@ -40,24 +42,36 @@ export function buildSurroundings(bounds: Bounds, sides: Surroundings, mouths: R
   let lettering: Map<number, T.BufferGeometry[]> | null = null;
   const MATTE = -1, tint = new T.Color();
   // Everything in a row building that does not glow is one vertex-coloured material: one draw call for all its paint, not one per colour.
-  const add = (color: number, x: number, y: number, z: number, w: number, h: number, d: number) => {
+  // `pane` lights a window at night inside the building's one material (`litPanes`): 0 dark, (0,1] a warm room, (1,2] a cool screen.
+  const add = (color: number, x: number, y: number, z: number, w: number, h: number, d: number, pane = -1) => {
     const g = new T.BoxGeometry(w, h, d).translate(x, y, z), into = building ?? parts;
     let key = color;
-    if (building && !GLOWS.has(color)) {
+    if (building && (pane >= 0 || !GLOWS.has(color))) {
       key = MATTE;
       tint.setHex(color);
-      const n = g.getAttribute("position").count, colors = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) tint.toArray(colors, i * 3);
-      g.setAttribute("color", new T.BufferAttribute(colors, 3));
+      // Alpha is 1 plus the pane's light; the material is opaque, so it changes nothing else.
+      const n = g.getAttribute("position").count, colors = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) { tint.toArray(colors, i * 4); colors[i * 4 + 3] = 1 + Math.max(0, pane); }
+      g.setAttribute("color", new T.BufferAttribute(colors, 4));
     }
     (into.get(key) ?? into.set(key, []).get(key)!).push(g);
   };
   const LIT = FRONT.lit, COLD = FRONT.cold, DARK = FRONT.dark;
+  /** A lit window's glass by day: pale, like a drawn blind. */
+  const PANE = 0x8b8f8c;
   const materials = new Map<number, T.MeshStandardMaterial>();
   const material = (color: number) => {
-    if (color === MATTE) return materials.get(MATTE) ?? materials.set(MATTE, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })).get(MATTE)!;
+    // `LOOK.shop.surroundings` takes the rows' paint down: far buildings carry a night scene's darkness, not its mid-grey.
+    if (color === MATTE) return materials.get(MATTE) ?? materials.set(MATTE, litPanes(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: new T.Color().setScalar(LOOK.shop.surroundings) }))).get(MATTE)!;
     const lit = GLOWS.has(color);
-    return materials.get(color) ?? materials.set(color, new T.MeshStandardMaterial({ color, roughness: 0.9, ...(lit ? { emissive: color, emissiveIntensity: 0.8 } : {}) })).get(color)!;
+    let m = materials.get(color);
+    if (!m) {
+      m = new T.MeshStandardMaterial({ color, roughness: 0.9, ...(lit ? { emissive: color, emissiveIntensity: 0.8 } : {}) });
+      // Lit windows and signs burn in the evening and at night, like the district's.
+      if (lit) m.userData.nightGlow = 0.8;
+      materials.set(color, m);
+    }
+    return m;
   };
   let atlas: SignAtlas | undefined;
   const merged = (color: number, geometries: T.BufferGeometry[], m: T.Material = material(color)) => {
@@ -81,10 +95,10 @@ export function buildSurroundings(bounds: Bounds, sides: Surroundings, mouths: R
     const out = name === "north" || name === "west" ? -1 : 1;
     const length = (along === "x" ? half.x : half.z) * 2 + 60;
     const edge = along === "x" ? (out < 0 ? bounds.minZ : bounds.maxZ) : (out < 0 ? bounds.minX : bounds.maxX);
-    const put = (color: number, u: number, y: number, v: number, w: number, h: number, d: number) => {
+    const put = (color: number, u: number, y: number, v: number, w: number, h: number, d: number, pane = -1) => {
       const at = edge + out * v, c = along === "x" ? cx : cz;
-      if (along === "x") add(color, c + u, y, at, w, h, d);
-      else add(color, at, y, c + u, d, h, w);
+      if (along === "x") add(color, c + u, y, at, w, h, d, pane);
+      else add(color, at, y, c + u, d, h, w, pane);
     };
     // The face's frame for a frontage: its x runs with u on the north and east sides, against it on the others (so lettering reads left to right from outside).
     const sign = along === "x" ? -out : out, turn = along === "x" ? (out > 0 ? Math.PI : 0) : -out * Math.PI / 2;
@@ -148,7 +162,17 @@ export function buildSurroundings(bounds: Bounds, sides: Surroundings, mouths: R
       put(0x2a2c2f, u + w / 2, h + 0.05, v + d / 2, w, 0.1, d);
       for (let f = 1; f < h / 3; f++) for (let x = u + 0.6; x < u + w - 0.5; x += 1.1) {
         const on = random();
-        put(on < 0.22 ? LIT : on < 0.32 ? COLD : DARK, x + 0.3, f * 3 + 1.5, v - 0.02, 0.6, 1.1, 0.04);
+        // The same windows are lit as before; how brightly is seeded by where the window is (no draw from the stream).
+        const [lo, hi] = LOOK.shop.panes.strength, dim = lo + (hi - lo) * ((Math.imul(Math.round(x * 31) ^ Math.imul(f + 7, 2246822519), 2654435761) >>> 0) / 4294967296) ** 2;
+        const warm = on < LOOK.shop.panes.warm, cool = !warm && on < LOOK.shop.panes.warm + LOOK.shop.panes.cool;
+        if (!warm && !cool) put(DARK, x + 0.3, f * 3 + 1.5, v - 0.02, 0.6, 1.1, 0.04, 0);
+        else {
+          // A lit room has an inside: a blind drawn over the top of the pane, the light under it, brighter toward the sill.
+          const base = cool ? 1 : 0;
+          put(PANE, x + 0.3, f * 3 + 1.83, v - 0.02, 0.6, 0.44, 0.04, base + dim * 0.28);
+          put(PANE, x + 0.3, f * 3 + 1.39, v - 0.02, 0.6, 0.44, 0.04, base + dim * 0.7);
+          put(PANE, x + 0.3, f * 3 + 1.06, v - 0.02, 0.6, 0.22, 0.04, base + dim);
+        }
       }
       // A ground floor with a human door in it, never the same front as its neighbour; a little on the floors above.
       const draw = brush(u + w / 2, v);

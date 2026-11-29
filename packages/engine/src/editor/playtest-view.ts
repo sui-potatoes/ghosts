@@ -9,6 +9,12 @@
  * the battlefield draws and breaks), on a neutral stage: an asphalt apron
  * outdoors, a dark slab indoors, the grid's edge painted on the ground. No
  * district is built around it: no buildings, street furniture or lamp posts.
+ *
+ * Outdoors it feeds the same night-look hooks the district does, so any level
+ * gets them: its street lamps are reported for light volumes and rain lighting
+ * (`scene.userData.lamps`), its ground takes the wet-street treatment
+ * (`addPuddles`, dry under its roofs), and its fixtures' glows and the lit
+ * windows beyond the grid follow the time of day.
  */
 import * as T from "three";
 import { districtMaps, loadDistrictTextures } from "../district.ts";
@@ -16,8 +22,12 @@ import { CELL } from "../map.ts";
 import type { Scenario } from "../scenario.ts";
 import { registerMapView, type MapView } from "../scene/maps.ts";
 import type { Occluder } from "../scene/occlusion.ts";
+import { addPuddles, createPuddleExposure } from "../scene/puddles.ts";
+import { LOOK } from "../scene/look.ts";
+import type { LampHead } from "../scene/street-air.ts";
 import { floorMaterial, floorMeshes, type FloorTextures } from "./floors.ts";
-import { floorRaise, interiorPreset, turnOffset, type Level } from "./level.ts";
+import { floorRaise, interiorPreset, placementSeat, turnOffset, type Level } from "./level.ts";
+import { assetByUid } from "../catalog.ts";
 import { levelOrigin, levelProps, scenarioFromLevel } from "./playtest.ts";
 import { buildingBlocks } from "./buildings.ts";
 import { massDims, roofDims } from "../shop/catalog.ts";
@@ -86,6 +96,8 @@ export function levelView(level: Level): MapView {
     // The street's PBR set: the apron, the slab and any street floor tile.
     load: loadDistrictTextures,
     build(scene, kit) {
+      // Ground that rain reaches: wet, with puddles and ripples, once the roofs are known.
+      const wet: T.MeshStandardMaterial[] = [];
       // The stage: an apron to the horizon and the level's slab, its edge painted.
       if (interior) {
         scene.add(ground(160, 160, new T.MeshStandardMaterial({ color: 0x0d1016, roughness: 0.97 }), cx, -0.13, cz));
@@ -104,6 +116,7 @@ export function levelView(level: Level): MapView {
           color: 0x9c9fa3, roughness: 0.9, normalScale: new T.Vector2(0.45, 0.45), ...districtMaps("concrete"),
         });
         scene.add(ground(160, 160, asphalt, cx, -0.01, cz), ground(width, depth, concrete, cx, 0.001, cz));
+        wet.push(asphalt, concrete);
       }
       const edge = new T.MeshStandardMaterial({ color: 0xb8b5a2, roughness: 0.85 });
       for (const [w, d, x, z] of [
@@ -122,7 +135,10 @@ export function levelView(level: Level): MapView {
       const paint = new T.MeshStandardMaterial({ color: 0xb8b5a2, roughness: 0.85 });
       for (const mesh of floorMeshes(level, (spec) => {
         let material = materials.get(spec.uid);
-        if (!material) materials.set(spec.uid, (material = floorMaterial(spec, textures)));
+        if (!material) {
+          materials.set(spec.uid, (material = floorMaterial(spec, textures)));
+          if (!interior) wet.push(material);
+        }
         return material;
       }, paint, [minX, minZ]))
         scene.add(mesh);
@@ -169,6 +185,10 @@ export function levelView(level: Level): MapView {
       const poles: T.Vector3[] = [];
       const roofs = new Map<string, T.Group[]>();
       const ceilingLamps: T.PointLight[] = [];
+      // Street lamps, for the light volumes under them; displays' spill lights, merged below.
+      const lampHeads: LampHead[] = [];
+      const spills: T.PointLight[] = [];
+      const shelters: T.Object3D[] = [];
       // A closed building (a mass nobody enters) is one thing: every piece and its roof in one
       // group, so it cuts away whole, never a tile at a time. A store's skin still opens by the cell.
       const { blocks, blockOf } = buildingBlocks(level);
@@ -203,10 +223,23 @@ export function levelView(level: Level): MapView {
             root.updateMatrixWorld(true);
             lamp.position.copy(root.localToWorld(asset.light.at.clone()));
             ceilingLamps.push(lamp);
+          } else if (asset.light.dayOff) {
+            // A display's spill: off in daylight; neighbours share one light.
+            root.updateMatrixWorld(true);
+            lamp.position.copy(root.localToWorld(asset.light.at.clone()));
+            spills.push(lamp);
           } else {
             lamp.position.copy(asset.light.at);
-            // A street lamp burns at night only, like the district's own.
-            if (asset.light.night) lamp.userData.nightIntensity = lamp.intensity;
+            // A street lamp burns at night only, like the district's own, with its light volume in the air.
+            if (asset.light.night) {
+              lamp.userData.nightIntensity = lamp.intensity;
+              root.updateMatrixWorld(true);
+              // `cone: 0` is a glow with no volume in the air (a sign's wash).
+              if (asset.light.cone !== 0) {
+                const head = root.localToWorld(asset.light.at.clone());
+                lampHeads.push([head.x, head.y, head.z, asset.light.color, asset.light.cone ?? 1]);
+              }
+            }
             root.add(lamp);
           }
         }
@@ -308,6 +341,7 @@ export function levelView(level: Level): MapView {
       for (const group of masses.values()) {
         group.updateMatrixWorld(true);
         occluders.push({ group, bounds: new T.Box3().setFromObject(group) });
+        shelters.push(group);
       }
 
       // A roof is every roof and ceiling tile joined four ways: one occluder, so with anyone
@@ -328,9 +362,28 @@ export function levelView(level: Level): MapView {
         const bounds = new T.Box3().setFromObject(group);
         bounds.min.y = 0;
         occluders.push({ group, bounds });
+        shelters.push(group);
       }
 
-      for (const lamp of pairLamps(ceilingLamps)) scene.add(lamp);
+      // A ceiling's lamps as a few downlights: the floor under them and a strip beyond the glass, not the street behind the walls.
+      for (const lamp of downlights(ceilingLamps)) scene.add(lamp, lamp.target);
+      for (const lamp of pairLamps(spills)) {
+        lamp.userData.dayOffIntensity = lamp.intensity;
+        scene.add(lamp);
+      }
+      if (lampHeads.length) scene.userData.lamps = lampHeads;
+      if (!interior) {
+        scene.userData.heightFog = LOOK.shop.haze;
+        const spill = storeSpill(level, [minX, minZ], new Set(roofs.keys()));
+        if (spill) scene.add(spill);
+      }
+      if (wet.length) {
+        // Roofs and closed buildings keep their ground dry, cut away or not.
+        const exposure = createPuddleExposure(shelters, Math.max(45, Math.hypot(width, depth) / 2 + 2));
+        // A level is played closer in than the street: finer rings.
+        for (const material of wet) addPuddles(material, exposure, LOOK.shop.ripples);
+        wet[0].addEventListener("dispose", () => exposure.texture.dispose());
+      }
 
       // Overhead lines between neighbouring utility poles: each pole wires to its nearest
       // neighbours within eight tiles, three sagging conductors and a lower telecom cable.
@@ -342,6 +395,8 @@ export function levelView(level: Level): MapView {
         const y = light.height + floorRaise(level, light.at);
         const lamp = new T.PointLight(light.color, light.intensity, 0, 2);
         lamp.position.set((x + minX) * CELL, y, (z + minZ) * CELL);
+        // A night-only light goes out by day, like a street lamp.
+        if (light.night) lamp.userData.nightIntensity = lamp.intensity;
         // No bulb marker in play: a level's lamps hang in fixtures (the editor alone shows the gizmo).
         scene.add(lamp);
       }
@@ -389,6 +444,89 @@ export function pairLamps(lamps: readonly T.PointLight[]): T.PointLight[] {
     out.push(lamp);
   }
   lamps.forEach((lamp, i) => { if (!paired.has(i)) out.push(lamp); });
+  return out;
+}
+
+/**
+ * A lit store's light on the ground outside it: one soft additive card in front of every
+ * glazed bay and door on the edge of a roofed floor, reaching out from the glass and fading,
+ * all in one mesh. Emissive only (no light is added), on in the evening and at night.
+ */
+function storeSpill(level: Level, [minX, minZ]: readonly [number, number], roofed: ReadonlySet<string>): T.Mesh | null {
+  const { glow, reach } = LOOK.shop.spill;
+  const positions: number[] = [], uvs: number[] = [], index: number[] = [];
+  level.placements.forEach((p) => {
+    const spec = assetByUid(p.asset);
+    if (!spec || spec.place !== "edge" || !/^shop-(storefront-glass|auto-door)/.test(spec.kind)) return;
+    const seat = placementSeat(spec, p.at, p.turn);
+    // The edge's normal, and which side of it is the street: the one with no roof over it.
+    const nx = Math.sin(seat.yaw), nz = Math.cos(seat.yaw);
+    const cell = (s: number): [number, number] => [Math.round((seat.x + s * nx * CELL * 0.5) / CELL), Math.round((seat.z + s * nz * CELL * 0.5) / CELL)];
+    const front = roofed.has(cell(1).join()), back = roofed.has(cell(-1).join());
+    if (front === back) return;
+    const s = front ? -1 : 1, out = cell(s);
+    const y = floorRaise(level, out) + 0.03, x0 = seat.x + minX * CELL, z0 = seat.z + minZ * CELL;
+    const half = (CELL * seat.span) / 2, tx = nz, tz = -nx, base = positions.length / 3;
+    // A trapezoid: as wide as the bay at the glass, spreading as it reaches out.
+    for (const [u, v, spread] of [[-1, 0, 1], [1, 0, 1], [1, 1, 1.45], [-1, 1, 1.45]] as const) {
+      positions.push(x0 + tx * u * half * spread + s * nx * v * reach, y, z0 + tz * u * half * spread + s * nz * v * reach);
+      uvs.push((u + 1) / 2, v);
+    }
+    index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  });
+  if (!positions.length) return null;
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new T.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  // The card's shape: full at the glass, gone at its far end, soft at the sides.
+  const size = 32, data = new Uint8Array(size * size * 4);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const u = (i + 0.5) / size, v = (j + 0.5) / size;
+    const value = Math.round(255 * (1 - v) ** 2 * Math.min(1, 6 * v + 0.35) * T.MathUtils.smoothstep(Math.min(u, 1 - u), 0, 0.28));
+    data.set([value, value, value, 255], (j * size + i) * 4);
+  }
+  const shape = new T.DataTexture(data, size, size);
+  shape.magFilter = shape.minFilter = T.LinearFilter;
+  shape.needsUpdate = true;
+  const material = new T.MeshStandardMaterial({
+    color: 0, roughness: 1, metalness: 0, emissive: LOOK.shop.tube, emissiveIntensity: glow, emissiveMap: shape,
+    transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  material.userData.nightGlow = glow;
+  material.addEventListener("dispose", () => shape.dispose());
+  const mesh = new T.Mesh(geometry, material);
+  mesh.name = "Store light spill";
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+/**
+ * A ceiling's lamps as downlights: the lamps split along the ceiling's longer run into groups
+ * of up to four, each group one spot pointing straight down from their centre, as bright as
+ * all of them. A point light in a store reaches through its walls onto the street behind;
+ * a downlight keeps to the floor under it and spills only a strip past the glass.
+ * `userData.stands` keeps the lamps a light stands for (the reflection probe wants them back).
+ */
+export function downlights(lamps: readonly T.PointLight[]): T.SpotLight[] {
+  if (!lamps.length) return [];
+  const xs = lamps.map((l) => l.position.x), zs = lamps.map((l) => l.position.z);
+  const along = Math.max(...xs) - Math.min(...xs) >= Math.max(...zs) - Math.min(...zs) ? "x" : "z";
+  const sorted = [...lamps].sort((a, b) => a.position[along] - b.position[along] || a.position.x - b.position.x || a.position.z - b.position.z);
+  const groups = Math.ceil(sorted.length / 4), out: T.SpotLight[] = [];
+  const { angle, penumbra, reach } = LOOK.shop.downlight;
+  for (let g = 0; g < groups; g++) {
+    const members = sorted.slice(Math.round((g * sorted.length) / groups), Math.round(((g + 1) * sorted.length) / groups));
+    if (!members.length) continue;
+    const at = members.reduce((sum, l) => sum.add(l.position), new T.Vector3()).divideScalar(members.length);
+    const spot = new T.SpotLight(members[0].color, members.reduce((sum, l) => sum + l.intensity, 0), reach, angle, penumbra, 2);
+    spot.position.copy(at);
+    spot.target.position.set(at.x, at.y - 3, at.z);
+    spot.userData.stands = members;
+    out.push(spot);
+  }
   return out;
 }
 

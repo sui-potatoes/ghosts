@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import * as T from "three";
+import { buildVending, VENDING_DISPLAY, VENDING_SHELLS } from "./vending-machine.ts";
 import { DestructibleMesh, FractureOptions } from "@dgreenheck/three-pinata";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { propRandom, type MapProp } from "../environment.ts";
@@ -22,8 +23,12 @@ export interface PropAsset {
   bounds: T.Box3;
   smoke?: T.Vector3;
   colliders?: T.Box3[];
-  /** A lamp the fixture carries: colour, intensity, range, local position; `night` for a street lamp that goes out by day. */
-  light?: { color: number; intensity: number; distance: number; at: T.Vector3; night?: boolean };
+  /**
+   * A lamp the fixture carries: colour, intensity, range, local position. `night` for a street lamp
+   * (on in the evening and at night, with a light volume in the air under it; `cone` scales that
+   * volume's brightness); `dayOff` for a sign or display that only goes out in full daylight.
+   */
+  light?: { color: number; intensity: number; distance: number; at: T.Vector3; night?: boolean; dayOff?: boolean; cone?: number };
 }
 
 /**
@@ -355,23 +360,24 @@ export class PropAssets {
       }
       case "vending": {
         // The streetLife machines, placeable: shell, lit display, product grid.
-        const shell = this.material([0xc7c9c1, 0x823e37, 0x33505e][variant], 0.2, 0.55);
+        const shell = this.material(VENDING_SHELLS[variant], 0.2, 0.55);
         let display = this.materials.get("vending-display");
         if (!display) {
           // The district's machine, same display glow (streetLife, district.ts).
-          display = new T.MeshStandardMaterial({
-            color: 0xb4c9c3, emissive: 0xc8eeec, emissiveIntensity: 1.6, roughness: 0.45 });
-          display.userData.dayOffGlow = 1.6;
+          display = new T.MeshStandardMaterial({ color: VENDING_DISPLAY.color, emissive: VENDING_DISPLAY.emissive,
+            emissiveIntensity: VENDING_DISPLAY.glow, roughness: VENDING_DISPLAY.roughness });
+          display.userData.dayOffGlow = VENDING_DISPLAY.glow;
           this.materials.set("vending-display", display);
         }
-        fracture(box(0, 0.91, 0, 0.84, 1.82, 0.64, shell), 8);
-        box(0, 1.2, 0.33, 0.69, 0.96, 0.025, display);
-        decal("DRINKS", 0, 1.74, 0.335, 0.7, 0.16);
-        for (let row = 0; row < 3; row++) for (let col = 0; col < 5; col++)
-          box(-0.26 + col * 0.13, 0.85 + row * 0.25, 0.36, 0.07, 0.16, 0.045,
-            this.material([0xa44b3e, 0xbbab65, 0x54747b, 0xabae9e][(row + col) % 4], 0.1, 0.6));
-        box(0, 0.35, 0.34, 0.5, 0.19, 0.04, rubber);
-        box(0.3, 0.6, 0.34, 0.08, 0.14, 0.025, steel);
+        // One model with the shop kit's wall-backed machine (`scene/vending-machine.ts`).
+        buildVending({
+          shell: (x, y, z, w, h, d) => fracture(box(x, y, z, w, h, d, shell), 8),
+          display: (x, y, z, w, h, d) => box(x, y, z, w, h, d, display),
+          product: (x, y, z, w, h, d, color) => box(x, y, z, w, h, d, this.material(color, 0.1, 0.6)),
+          label: (x, y, z, w, h) => decal("DRINKS", x, y, z, w, h),
+          tray: (x, y, z, w, h, d) => box(x, y, z, w, h, d, rubber),
+          coins: (x, y, z, w, h, d) => box(x, y, z, w, h, d, steel),
+        });
         break;
       }
       case "bicycle": {
@@ -635,8 +641,10 @@ export class PropAssets {
     }
     const bounds = new T.Box3().setFromObject(source);
     for (const leaf of leaves.values()) bounds.expandByObject(leaf);
-    const intact = source.clone(); this.merge(intact);
-    const lamp = authored.userData.light as { color: number; intensity: number; distance: number; at: [number, number, number]; night?: boolean } | undefined;
+    // The intact piece draws its flat paint through the kit's shared vertex-coloured materials: a
+    // shop is a few draw calls, not one per colour. Fragments keep the authored materials.
+    const intact = source.clone(); this.merge(intact, (material) => this.shop.flat(material));
+    const lamp = authored.userData.light as { color: number; intensity: number; distance: number; at: [number, number, number]; night?: boolean; dayOff?: boolean; cone?: number } | undefined;
     const asset: PropAsset = { intact, frame, fragments, bounds, colliders: [bounds],
       ...(lamp ? { light: { ...lamp, at: new T.Vector3(...lamp.at) } } : {}) };
     this.assets.set(key, asset); this.sources.set(asset, source);
@@ -644,14 +652,23 @@ export class PropAssets {
   }
 
   /** Merge within an asset only, so each prop can still be removed independently. */
-  private merge(group: T.Group) {
+  private merge(group: T.Group, flat?: (material: T.Material) => { material: T.Material; color: T.Color } | null) {
     group.updateMatrixWorld(true);
     const batches = new Map<T.Material, T.BufferGeometry[]>();
     for (const child of group.children) {
       if (!(child instanceof T.Mesh)) continue;
-      const material = child.material as T.Material;
+      let material = child.material as T.Material;
+      const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld);
+      // A flat-colour part joins the shared material, its colour written on its vertices.
+      const shared = flat?.(material);
+      if (shared) {
+        const n = geometry.getAttribute("position").count, colors = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) shared.color.toArray(colors, i * 3);
+        geometry.setAttribute("color", new T.BufferAttribute(colors, 3));
+        material = shared.material;
+      }
       const geometries = batches.get(material) ?? [];
-      geometries.push(child.geometry.clone().applyMatrix4(child.matrixWorld));
+      geometries.push(geometry);
       batches.set(material, geometries);
     }
     group.clear();

@@ -60,6 +60,8 @@ export interface LightSource {
   intensity: number;
   /** Metres above the cell floor. */
   height: number;
+  /** On in the evening and at night only, like a street lamp; always on when absent. */
+  night?: boolean;
 }
 
 /** The scene's light: a time-of-day preset (or the indoor rig) plus the editor's deviations. */
@@ -420,7 +422,8 @@ export interface LevelExport {
     spawns: Spawns;
     objective?: Cell;
     lighting: LevelLighting;
-    lights: [x: number, z: number, color: number, intensity: number, height: number][];
+    /** A sixth element, 1, marks a night-only light; older files have five. */
+    lights: [x: number, z: number, color: number, intensity: number, height: number, night?: number][];
     surroundings?: Surroundings;
   };
 }
@@ -522,7 +525,7 @@ export function exportLevel(level: Level): LevelExport {
       spawns: { a: level.spawns.a, b: level.spawns.b },
       ...(level.objective ? { objective: level.objective } : {}),
       lighting: level.lighting,
-      lights: level.lights.map((l) => [l.at[0], l.at[1], l.color, l.intensity, l.height]),
+      lights: level.lights.map((l) => l.night ? [l.at[0], l.at[1], l.color, l.intensity, l.height, 1] : [l.at[0], l.at[1], l.color, l.intensity, l.height]),
       ...(level.surroundings ? { surroundings: level.surroundings } : {}),
     },
   };
@@ -559,11 +562,12 @@ export function importLevel(data: unknown): { level: Level; dropped: number; mig
   if (r.surroundings && typeof r.surroundings === "object") level.surroundings = r.surroundings;
   level.lights = (r.lights ?? [])
     .filter(([x, z]) => inLevel(level, [x, z]))
-    .map(([x, z, color, intensity, height]) => ({
+    .map(([x, z, color, intensity, height, night]) => ({
       at: [x, z] as Cell,
       color: color ?? 0xffe4ad,
       intensity: intensity ?? 6,
       height: height ?? 2.6,
+      ...(night ? { night: true } : {}),
     }));
   let dropped = 0;
   const seen = new Set<string>();

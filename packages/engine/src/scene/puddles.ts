@@ -44,10 +44,12 @@ export function createPuddleExposure(buildings: readonly T.Object3D[], reach: nu
 }
 
 /** World-space noise modulates reflectance without tiling a puddle across every paving stone. */
-export function addPuddles(material: T.MeshStandardMaterial, exposure: ReturnType<typeof createPuddleExposure>) {
+/** `ripples` scales the raindrop rings' size on this material: 1 is the street's, larger is finer. */
+export function addPuddles(material: T.MeshStandardMaterial, exposure: ReturnType<typeof createPuddleExposure>, ripples = 1) {
   material.userData.puddleSurface = true;
-  material.customProgramCacheKey = () => "street-puddles-v4";
+  material.customProgramCacheKey = () => "street-puddles-v6";
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.rippleScale = { value: ripples };
     shader.uniforms.puddleExposure = { value: exposure.texture };
     shader.uniforms.puddleTransform = { value: exposure.transform };
     Object.assign(shader.uniforms, wetGround);
@@ -66,7 +68,7 @@ export function addPuddles(material: T.MeshStandardMaterial, exposure: ReturnTyp
       uniform vec4 puddleTransform;
       varying vec3 puddlePosition;
       varying float puddleUp;
-      uniform float rippleTime, rippleAmount, wetAmount;
+      uniform float rippleTime, rippleAmount, wetAmount, rippleScale;
       float puddleHash(vec2 p) { return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       float puddleNoise(vec2 p) {
         vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -77,10 +79,14 @@ export function addPuddles(material: T.MeshStandardMaterial, exposure: ReturnTyp
       vec2 puddleRipple(vec2 p, float t) {
         vec2 cell = floor(p), f = fract(p) - .5;
         float h = puddleHash(cell);
-        float age = fract(t * (.7 + h * .6) + h * 9.);
-        vec2 to = f - (vec2(puddleHash(cell + 3.1), puddleHash(cell + 7.7)) - .5) * .5;
-        float r = length(to), front = age * .42;
-        return to / max(r, 1e-3) * (sin((r - front) * 48.) * smoothstep(.09, 0., abs(r - front)) * (1. - age));
+        // A drop lands in one cell in four at a time, somewhere new on every cycle, each its own size:
+        // scattered rings that open and die, never a grid of them.
+        float cycle = floor(t * (.5 + h * .5) + h * 9.), age = fract(t * (.5 + h * .5) + h * 9.);
+        float live = step(.75, puddleHash(cell + cycle * 1.37));
+        vec2 to = f - (vec2(puddleHash(cell + cycle + 3.1), puddleHash(cell + cycle + 7.7)) - .5) * .6;
+        float size = mix(.12, .3, puddleHash(cell + cycle + 5.3));
+        float r = length(to), front = age * size;
+        return to / max(r, 1e-3) * (live * sin((r - front) * 60.) * smoothstep(.05, 0., abs(r - front)) * (1. - age) * (1. - age));
       }
     ` + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace("#include <roughnessmap_fragment>", `
@@ -106,7 +112,7 @@ export function addPuddles(material: T.MeshStandardMaterial, exposure: ReturnTyp
       // Water fills the asphalt grain instead of inheriting every dry bump.
       normal = normalize(mix(normal, nonPerturbedNormal, wet * .95));
       if (rippleAmount > 0.) {
-        vec2 ripple = puddleRipple(puddlePosition.xz * 2.2, rippleTime) + puddleRipple(puddlePosition.xz * 3.7 + 11.3, rippleTime * 1.13 + .4);
+        vec2 ripple = puddleRipple(puddlePosition.xz * (2.2 * rippleScale), rippleTime) + puddleRipple(puddlePosition.xz * (3.7 * rippleScale) + 11.3, rippleTime * 1.13 + .4);
         normal = normalize(normal + (viewMatrix * vec4(ripple.x, 0., ripple.y, 0.)).xyz * (rippleAmount * wet));
       }
     `,

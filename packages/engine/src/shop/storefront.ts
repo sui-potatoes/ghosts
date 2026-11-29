@@ -10,13 +10,14 @@
  */
 import * as T from "three";
 import { C, H, type Build } from "./kit.ts";
+import { LOOK } from "../scene/look.ts";
 
 const MULLION = 0.045, HEAD = 2.62;
 
 const aluminium = (b: Build) => b.kit.material(0xa9b0b3, 0.75, 0.32);
 /** Shop glass: clear with a faint reflection. */
 const shopGlass = (b: Build) => {
-  const m = b.kit.glass(0xb8d4da, 0.2);
+  const m = b.kit.glass(LOOK.shop.glass.tint, LOOK.shop.glass.opacity);
   m.metalness = 0.6; m.roughness = 0.05;
   return m;
 };
@@ -105,8 +106,8 @@ export function utilityPole(b: Build) {
   // The street lamp: a short arm reaching over the pavement, a head lit from below.
   b.tube(new T.Vector3(0, 4.6, 0.1), new T.Vector3(0, 4.85, 1.05), 0.03, steel);
   b.box(0, 4.82, 1.12, 0.22, 0.08, 0.42, steel);
-  b.box(0, 4.77, 1.12, 0.16, 0.02, 0.34, b.kit.material(0xfff0d8, 0, 0.4, 1.6, 0xffe2b0));
-  b.root.userData.light = { color: 0xffe2b0, intensity: 45, distance: 12, at: [0, 4.6, 1.12], night: true };
+  b.box(0, 4.77, 1.12, 0.16, 0.02, 0.34, b.kit.material(0xfff0d8, 0, 0.4, 1.6, LOOK.shop.sodium, "night"));
+  b.root.userData.light = { color: LOOK.shop.sodium, intensity: 26, distance: 9, at: [0, 4.6, 1.12], night: true, cone: 0.35 };
 }
 
 /**

@@ -10,6 +10,7 @@ import { CELL } from "../map.ts";
 import { SurfaceDamage } from "./surface-damage.ts";
 import { cracksWhenDamaged } from "./prop-deformation.ts";
 import { BuildingFade, Occlusion } from "./occlusion.ts";
+import { noPropBatch, PropBatch, propFadeTest } from "./prop-batch.ts";
 
 let loaded: Promise<void> | undefined;
 let physics: typeof RAPIER;
@@ -29,6 +30,7 @@ interface PropView {
   asset: PropAsset;
   root: T.Group;
   intact: T.Group;
+  frame: T.Object3D;
   damage?: SurfaceDamage;
   stage?: PropDamageStage;
   shed: Set<number>;
@@ -54,6 +56,13 @@ export class Destruction {
   private readonly props = new Map<string, PropView>();
   private readonly officeOcclusion = new Occlusion();
   private readonly buildingFade = new BuildingFade();
+  /** Untouched props draw from here; a prop leaves it for its own meshes while it fades, and for good once hit. */
+  private readonly batch = new PropBatch<PropView>();
+  /** Props that may draw from the batches (never hit since the field was built), and those that do right now. */
+  private readonly untouched = new Set<PropView>();
+  private readonly standing = new Set<PropView>();
+  private readonly roots = new Map<T.Object3D, PropView>();
+  private readonly dependents = new Map<string, PropView[]>();
   private readonly debris: Debris[] = [];
   private readonly smokeGeometry = new T.PlaneGeometry(1, 1);
   private readonly smokeOpacity = new T.InstancedBufferAttribute(new Float32Array(128), 1);
@@ -92,6 +101,16 @@ export class Destruction {
     this.smoke.instanceMatrix.setUsage(T.DynamicDrawUsage);
     this.smoke.frustumCulled = false;
     this.smoke.count = 0;
+    // A prop about to fade for the camera fades on its own meshes.
+    this.officeOcclusion.onFade = (group) => {
+      const view = this.roots.get(group);
+      if (view) this.release(view);
+    };
+    // And goes back to the batches the moment it stands in full again.
+    this.officeOcclusion.onWhole = (group) => {
+      const view = this.roots.get(group);
+      if (view) this.handBack(view);
+    };
     this.reset(map);
   }
 
@@ -101,6 +120,65 @@ export class Destruction {
 
   get fading() { return this.officeOcclusion.active || this.doorsMoving; }
   private doorsMoving = false;
+
+  /** How many props draw from the shared batches, and how many batches there are. */
+  get batched() { return this.batch.stats; }
+
+  /**
+   * Take `view`, and whatever stands on it, out of the shared batches: back to
+   * its own meshes. `forGood` for a prop that was hit: it never returns, and
+   * neither does anything standing on it while it is out.
+   */
+  private release(view: PropView, forGood = false) {
+    if (forGood && this.untouched.delete(view)) this.batch.forget(view);
+    if (!this.standing.delete(view)) return;
+    this.batch.release(view);
+    for (const dependent of this.dependents.get(view.prop.id) ?? []) this.release(dependent);
+  }
+
+  /**
+   * A fade ended: `view` draws from the batches again, on the materials it had
+   * before the fade, if nothing else happened to it meanwhile. What stands on
+   * it follows.
+   */
+  private handBack(view: PropView) {
+    if (!this.untouched.has(view) || this.standing.has(view)) return;
+    if (this.officeOcclusion.amount(view.root) !== 1) return;
+    const owner = view.prop.support ? this.props.get(view.prop.support) : undefined;
+    if (view.prop.support && !(owner && this.standing.has(owner))) return;
+    this.officeOcclusion.restore(view.root);
+    this.batch.restore(view);
+    this.standing.add(view);
+    for (const dependent of this.dependents.get(view.prop.id) ?? []) this.handBack(dependent);
+  }
+
+  /**
+   * Batch every prop that stands untouched. Glazing that follows its building's
+   * cut-away never joins (it is on per-object fade copies from the first frame),
+   * nor does anything resting on a prop that is not itself in a batch.
+   */
+  private batchIntact(map: TacticalMap) {
+    if (noPropBatch) return;
+    const eligible = (view: PropView): boolean => {
+      if (view.destroyed || !view.root.visible || view.prop.storefront) return false;
+      if (map.health(view.prop.id) < propHealth[view.prop.kind]) return false;
+      const owner = view.prop.support ? this.props.get(view.prop.support) : undefined;
+      return view.prop.support ? !!owner && owner !== view && eligible(owner) : true;
+    };
+    for (const view of this.props.values()) {
+      if (!eligible(view)) continue;
+      // Door leaves are groups of their own in the frame: they keep moving on their own meshes.
+      this.batch.add(view, [...view.intact.children, ...view.frame.children]);
+      this.untouched.add(view); this.standing.add(view);
+      if (view.prop.support) {
+        const list = this.dependents.get(view.prop.support) ?? [];
+        list.push(view);
+        this.dependents.set(view.prop.support, list);
+      }
+    }
+    this.group.add(this.batch.group);
+    this.batch.build();
+  }
 
   get stats() {
     return {
@@ -131,6 +209,8 @@ export class Destruction {
     this.world = new physics.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = FIXED_STEP;
     this.world.numSolverIterations = 4;
+    this.batch.clear(); this.roots.clear(); this.dependents.clear();
+    this.untouched.clear(); this.standing.clear();
     this.group.clear(); this.props.clear(); this.debris.length = 0; this.dust.length = 0;
     this.officeOcclusion.occluders.length = 0;
     this.accumulator = 0; this.time = 0; this.smoke.count = 0;
@@ -161,12 +241,12 @@ export class Destruction {
     }
     for (const prop of map.props) {
       const asset = this.assets.get(prop);
-      const root = new T.Group(), intact = asset.intact.clone();
+      const root = new T.Group(), intact = asset.intact.clone(), frame = asset.frame.clone();
       root.name = `${prop.kind} / ${prop.id}`;
       root.position.set(prop.x, map.surfaceHeight(prop.x, prop.z) + (prop.y ?? 0), prop.z);
       root.rotation.y = prop.yaw;
       if (prop.span) root.scale.x = prop.span;
-      root.add(intact, asset.frame.clone());
+      root.add(intact, frame);
       this.group.add(root); root.updateMatrixWorld(true);
       const colliders: RAPIER.Collider[] = [];
       // A window is a real opening: three masonry sections, with its own pane.
@@ -183,7 +263,8 @@ export class Destruction {
         colliders.push(this.fixedBox(center, size, root.quaternion));
       }
       const destroyed = map.health(prop.id) === 0;
-      const view: PropView = { prop, asset, root, intact, colliders, destroyed, shed: new Set() };
+      const view: PropView = { prop, asset, root, intact, frame, colliders, destroyed, shed: new Set() };
+      this.roots.set(root, view);
       const doors: { leaf: T.Object3D; door: DoorLeaf }[] = [];
       root.traverse((o) => { if (o.userData.door) doors.push({ leaf: o, door: o.userData.door as DoorLeaf }); });
       if (doors.length) { view.doors = doors; view.open = 0; }
@@ -201,6 +282,7 @@ export class Destruction {
     }
     for (const view of this.props.values())
       if (view.prop.support && !map.health(view.prop.support)) view.root.visible = false;
+    this.batchIntact(map);
     this.shadowsChanged();
   }
 
@@ -225,12 +307,20 @@ export class Destruction {
   }
 
   syncOfficeVisibility(camera: T.Vector3, points: T.Vector3[], dt = 1 / 60) {
-    this.officeOcclusion.update(camera, points, dt);
+    this.officeOcclusion.update(camera, propFadeTest && this.time < 1 ? this.fadeTestPoints(camera) : points, dt);
     this.animateDoors(points.slice(1), dt);
     for (const view of this.props.values()) if (view.prop.support) {
       const owner = this.props.get(view.prop.support);
       if (owner) view.root.visible = owner.root.visible && !owner.destroyed;
     }
+  }
+
+  /** `?propfadetest`: a point just behind every prop that can fade, so each one is in the way of something. */
+  private fadeTestPoints(camera: T.Vector3) {
+    return this.officeOcclusion.occluders.map(({ bounds }) => {
+      const center = bounds.getCenter(new T.Vector3());
+      return center.add(center.clone().sub(camera).normalize().multiplyScalar(bounds.getSize(new T.Vector3()).length() + 1));
+    });
   }
 
   /**
@@ -281,6 +371,7 @@ export class Destruction {
     for (const change of changes) {
       const view = this.props.get(change.id);
       if (!view || view.destroyed) continue;
+      this.release(view, true);
       if (!change.destroyed) {
         const shed = this.showDamage(view, change.hp);
         this.emitFragments(view, shed, origin, true);
@@ -449,6 +540,7 @@ export class Destruction {
     this.buildingFade.dispose();
     for (const view of this.props.values()) view.damage?.dispose();
     this.group.removeFromParent();
+    this.batch.clear();
     this.world.free();
     this.group.clear(); this.props.clear(); this.debris.length = 0;
     this.assets.dispose();

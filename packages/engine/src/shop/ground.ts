@@ -127,7 +127,7 @@ export function roadworks(b: Build) {
   }
   b.box(0, 0.975, 0, C - 0.1, 0.025, 0.03, steel);
   b.box(0, 1.01, 0, 0.09, 0.05, 0.06, b.kit.material(0x222222, 0, 0.6));
-  b.cyl(0, 1.08, 0, 0.065, 0.08, b.kit.material(0xffb02a, 0, 0.4, 1.8, 0xff9a20), 12).rotation.x = Math.PI / 2;
+  b.cyl(0, 1.08, 0, 0.065, 0.08, b.kit.material(0xffb02a, 0, 0.4, 3.2, 0xff9a20, "blink"), 12).rotation.x = Math.PI / 2;
   for (const yaw of [0, Math.PI]) {
     const face = b.frame(yaw);
     b.box(0, 0.68, 0.03, 0.5, 0.17, 0.012, b.kit.material(0xf0eee6, 0, 0.6), face);

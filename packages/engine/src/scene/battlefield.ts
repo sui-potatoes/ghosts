@@ -58,6 +58,9 @@ export interface BattlefieldOptions {
 
 type SavedCamera = { position: T.Vector3; target: T.Vector3; fov: number };
 
+/** Seconds between shadow-map refreshes while buildings fade in or out of a cut-away. */
+const SHADOW_FADE_STEP = 0.25;
+
 /** Metres above the boots the camera centres on an operator: the belt, not the tile. */
 const FOCUS_HEIGHT = 1;
 
@@ -164,6 +167,8 @@ export class Battlefield {
   private cameraMotion = false;
   private cameraSequence = 0;
   private savedCamera: SavedCamera | null = null;
+  /** Seconds of the current cut-away fade since the shadow maps last followed it. */
+  private shadowFade = 0;
   /** `?shot=`: fixed steps taken since `startShot`; -1 before it. */
   private shotStep = -1;
   private pixelRatioQuery?: MediaQueryList;
@@ -313,9 +318,10 @@ export class Battlefield {
     this.resizeObserver.observe(viewport);
     this.resize();
     const extent = mapView(game.map.plan.id).extent;
-    if (extent && !shot) {
-      // A larger stage than the street's: the camera may reach its corners, the sun's shadows cover it.
-      this.controls.maxTargetRadius = Math.max(13, extent);
+    if (extent) {
+      // A larger stage than the street's: the camera may reach its corners, the sun's shadows cover it
+      // (under `?shot=` too, so a capture's shadows are the game's).
+      if (!shot) this.controls.maxTargetRadius = Math.max(13, extent);
       const reach = Math.max(22, extent + 4);
       Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach });
       this.sun.shadow.camera.far = Math.max(this.sun.shadow.camera.far, reach * 3);
@@ -1420,7 +1426,18 @@ export class Battlefield {
     const wasFading = this.occlusion.active;
     this.host.dataset.occludedBuildings = String(this.occlusion.update(this.camera.position, points, dt));
     this.occluderBatch.sync((group) => this.occlusion.amount(group));
-    if (wasFading || this.occlusion.active) this.renderer.shadowMap.needsUpdate = true;
+    // A cut-away fade changes what casts: the shadow maps follow it a few times a second and
+    // once more when it settles, not on every frame of the fade.
+    if (this.occlusion.active) {
+      this.shadowFade += dt;
+      if (!wasFading || this.shadowFade >= SHADOW_FADE_STEP) {
+        this.shadowFade = 0;
+        this.renderer.shadowMap.needsUpdate = true;
+      }
+    } else if (wasFading) {
+      this.shadowFade = 0;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.destruction.syncBuildingVisibility(this.occlusion.occluders.map(({ group }) => this.occlusion.amount(group)));
     this.destruction.syncOfficeVisibility(this.camera.position, points, dt);
     for (const o of this.supportedScenery) o.visible = this.destruction.isPropVisible(o.userData.supportProp);

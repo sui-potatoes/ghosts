@@ -15,7 +15,8 @@
  * shoots the office level, `--time=day` picks a time of day (morning, day,
  * evening, night), `--weather=snow` the weather (clear, rain, snow), `--battery` keeps battery saver on (the cheaper render
  * tier), `--plain` bypasses the post pipeline, `--query=noair` appends any
- * other dev flag to the URL, `--profile` prints the frame's
+ * other dev flag to the URL, `--dist=<folder>` serves (and builds into) another
+ * folder, for a baseline built elsewhere, `--profile` prints the frame's
  * draw calls and timings. `BROWSER=/path/to/binary` picks the browser; any
  * Chromium works (Chrome, Chromium, Brave, Edge). No dependencies: the browser
  * is driven over the DevTools protocol. Everything started here is stopped on
@@ -51,7 +52,9 @@ const weather = option("weather");
 const profiling = args.includes("--profile");
 SETTINGS.display.batterySaver = args.includes("--battery");
 /** Its own output folder, so the build never touches `app/dist`. */
-const dist = join(app, "node_modules", ".cache", "capture-shot");
+const dist = option("dist")
+    ? resolve(option("dist"))
+    : join(app, "node_modules", ".cache", "capture-shot");
 
 const BROWSERS = [
     process.env.BROWSER,

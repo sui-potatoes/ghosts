@@ -13,6 +13,7 @@ import { CELL } from "../map.ts";
 import { propRandom } from "../environment.ts";
 import type { InteriorFinish, ShopFinish, WoodFinish } from "./catalog.ts";
 import { SignAtlas } from "./signs.ts";
+import { streetClock } from "../scene/street-air.ts";
 
 export const C = CELL;
 /** Half a cell: modules run edge to edge from -H to H. */
@@ -67,16 +68,60 @@ export class Kit {
 
   geometry<G extends T.BufferGeometry>(g: G): G { this.geometries.add(g); return g; }
 
-  /** A shared material: `glow` lights it from within at that strength. */
-  material(color: number, metalness = 0, roughness = 0.7, glow = 0, emissive = color) {
-    const key = `${color}:${metalness}:${roughness}:${glow}:${emissive}`;
+  /**
+   * A shared material: `glow` lights it from within at that strength. `when` says when a glowing
+   * one burns: `always` (a store's own lighting), `night` (street lamps and signs: evening and
+   * night, like the district's) or `dayOff` (a display that only goes out in full daylight); the
+   * scene's time of day switches it (`applyTimeOfDay`).
+   */
+  material(color: number, metalness = 0, roughness = 0.7, glow = 0, emissive = color, when: "always" | "night" | "dayOff" | "blink" = "always") {
+    const key = `${color}:${metalness}:${roughness}:${glow}:${emissive}:${when}`;
     let m = this.materials.get(key);
     if (!m) {
       m = new T.MeshStandardMaterial({ color, metalness, roughness,
         ...(glow ? { emissive, emissiveIntensity: glow } : {}) });
+      if (glow && (when === "night" || when === "blink")) m.userData.nightGlow = glow;
+      if (glow && when === "blink") {
+        // A warning lamp: on for a moment about once a second, from the scene's clock (no loop of its own).
+        m.onBeforeCompile = (shader) => {
+          shader.uniforms.streetClock = streetClock;
+          shader.fragmentShader = "uniform float streetClock;\n" + shader.fragmentShader.replace("#include <emissivemap_fragment>",
+            "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= .08 + .92 * step(.62, fract(streetClock * .9));");
+        };
+        m.customProgramCacheKey = () => "shop-blink-v1";
+      }
+      if (glow && when === "dayOff") m.userData.dayOffGlow = glow;
+      if (!glow) this.plain.add(m);
       this.materials.set(key, m);
     }
     return m;
+  }
+
+  /** The plain painted materials `material` has handed out: what `flat` may fold together. */
+  private readonly plain = new Set<T.Material>();
+  private readonly shared = new Map<string, T.MeshStandardMaterial>();
+
+  /**
+   * For a finished piece: the shared vertex-coloured material a flat painted part can be drawn
+   * with instead of its own, and the colour to write on its vertices; null for anything else
+   * (glass, glowing parts, merchandise, lettering). Roughness and metalness snap to a few
+   * steps, so every piece of the pack draws its paint with the same handful of materials and
+   * a row of pieces merges into as few batches.
+   */
+  flat(material: T.Material): { material: T.MeshStandardMaterial; color: T.Color } | null {
+    if (!this.plain.has(material)) return null;
+    const m = material as T.MeshStandardMaterial;
+    const snap = (value: number, steps: readonly number[]) =>
+      steps.reduce((best, step) => (Math.abs(step - value) < Math.abs(best - value) ? step : best));
+    const metalness = snap(m.metalness, [0, 0.35, 0.7]), roughness = snap(m.roughness, [0.3, 0.5, 0.7, 0.9]);
+    const key = `${metalness}:${roughness}`;
+    let shared = this.shared.get(key);
+    if (!shared) {
+      shared = new T.MeshStandardMaterial({ vertexColors: true, metalness, roughness });
+      shared.name = `shop paint ${key}`;
+      this.shared.set(key, shared);
+    }
+    return { material: shared, color: m.color };
   }
 
   /** Sheet glass: transparent, no depth write, no shadow. */
@@ -156,6 +201,8 @@ export class Kit {
     this.atlas?.dispose(); this.atlas = undefined;
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials.values()) m.dispose();
+    for (const m of this.shared.values()) m.dispose();
+    this.plain.clear(); this.shared.clear();
     this.geometries.clear(); this.materials.clear(); this.items.clear(); this.cylinders.clear(); this.tori.clear();
   }
 }

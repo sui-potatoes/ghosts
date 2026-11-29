@@ -48,6 +48,18 @@ export class BuildingFade {
     });
   }
 
+  /** Put `group` back on its own materials, as if it had never faded; its copies are released. */
+  restore(group: T.Group) {
+    group.traverse((object) => {
+      if (!(object instanceof T.Mesh)) return;
+      const entry = this.copies.get(object);
+      if (!entry) return;
+      object.material = entry.original;
+      for (const material of entry.faded) material.dispose();
+      this.copies.delete(object);
+    });
+  }
+
   dispose() {
     for (const [mesh, entry] of this.copies) {
       mesh.material = entry.original;
@@ -69,6 +81,13 @@ export class Occlusion {
   private readonly fade = new BuildingFade();
   private readonly opacity = new Map<T.Group, number>();
   active = false;
+  /** Called with a group right before its opacity changes. */
+  onFade?: (group: T.Group) => void;
+  /** Called with a group right after a fade brought it back to standing in full. */
+  onWhole?: (group: T.Group) => void;
+
+  /** Drop `group`'s fade copies: it draws with its own materials again until it next fades. */
+  restore(group: T.Group) { this.fade.restore(group); }
 
   amount(group: T.Group) { return this.opacity.get(group) ?? 1; }
 
@@ -91,7 +110,11 @@ export class Occlusion {
       const previous = this.amount(group);
       const amount = T.MathUtils.clamp(previous + (blocked ? -1 : 1) * Math.max(0, dt) / 0.24, 0, 1);
       this.opacity.set(group, amount);
-      if (amount !== previous) this.fade.set(group, amount);
+      if (amount !== previous) {
+        this.onFade?.(group);
+        this.fade.set(group, amount);
+        if (amount === 1) this.onWhole?.(group);
+      }
       if (amount !== (blocked ? 0 : 1)) this.active = true;
       if (blocked) hidden++;
     }

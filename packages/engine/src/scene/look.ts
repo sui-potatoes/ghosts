@@ -72,7 +72,7 @@ export const LOOK = {
   cones: {
     /** Radius of a lamp's light volume at the ground. */
     radius: 2.3,
-    intensity: 0.11,
+    intensity: 0.24,
     /** Metres over which a volume fades into the geometry it meets. */
     soft: 1.1,
   },
@@ -105,7 +105,7 @@ export const LOOK = {
     spray: 0.018,
     sprayHeight: 0.14,
     /** Strength of the ripples drops leave on wet ground. */
-    ripples: 0.5,
+    ripples: 0.3,
   },
   snow: {
     flakes: { smooth: 30000, battery: 9000 },
@@ -147,6 +147,35 @@ export const LOOK = {
     near: 2.1,
     /** Brightness of the far street's sign boxes at night, as a multiple of their daytime paint. */
     far: 2.4,
+  },
+  /** The shop kit's own lighting (`shop/`): what an editor level's fixtures and signs give off. */
+  shop: {
+    /** Fluorescent tube white, a little green: the store's ceiling panels and the light they cast. */
+    tube: 0xdff5e6,
+    /** One ceiling panel's lamp; a ceiling's lamps are merged into a few downlights in play. */
+    ceiling: 11,
+    /** A ceiling downlight's half-angle and soft edge: it lights the floor under it and a strip outside the glass. */
+    downlight: { angle: 1.12, penumbra: 0.75, reach: 11 },
+    /** Sodium street lamps (the street lamp, the utility pole's lamp) and the colder car-park floodlight. */
+    sodium: 0xffcf9a,
+    flood: 0xdcecff,
+    /** Emissive of a lit sign face at night: the fascia band, and the chain's mark on fascia, blade and pylon. */
+    fascia: 0.4,
+    mark: 1.9,
+    /** The pylon's box: its plum, lit from within, so the sign's glow carries the chain's colour. */
+    pylon: { color: 0x6b48e0, rim: 0.35, face: 0.9, mark: 3.4, wash: 7 },
+    /** Store light spilled through each glazed bay onto the ground: brightness and reach in metres. */
+    spill: { glow: 0.5, reach: 3.4 },
+    /** An editor level's own haze: ground distances over which the height fog comes in, and its density. */
+    haze: { clear: [46, 84], density: 16, cap: 0.78 },
+    /** Lit windows of the rows beyond the grid: share lit (warm, then cool on top of it), and their strength range. */
+    panes: { warm: 0.15, cool: 0.05, strength: [0.16, 0.5] },
+    /** Storefront glazing: tint and opacity. */
+    glass: { tint: 0x9fd6dc, opacity: 0.27 },
+    /** Size of the raindrop rings on an editor level's wet ground, against the street's (larger is finer). */
+    ripples: 1,
+    /** How far generated row buildings beyond the grid keep their paint's brightness, 0..1. */
+    surroundings: 0.3,
   },
   /** The bulkhead lamp over the south-west footway. */
   alley: { color: 0xffd9a8, intensity: 16, reach: 8 },

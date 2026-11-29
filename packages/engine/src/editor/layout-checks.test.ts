@@ -64,7 +64,7 @@ const KNOWN: Record<string, string> = {
 const NIGHT_SHIFT_BUDGET = {
   // over budget: 77 distinct kinds against 60; the street, the store and the depot each bring their own
   kinds: 77,
-  // over budget: 19 lamps against 16 (7 ceiling lights, 4 poles, 3 bulkheads, 2 floodlights, 2 street lamps, 1 wall bulkhead); play pairs the ceiling ones
+  // over budget: 19 lamps against 16 (7 ceiling lights, 3 poles, 2 floodlights, 2 street lamps, 2 vending machines, 2 hung lights, the pylon's wash); bulkheads only glow, play merges the ceiling ones into downlights and the machines' into one
   lights: 19,
 };
 

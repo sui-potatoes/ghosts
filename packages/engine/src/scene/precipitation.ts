@@ -226,8 +226,12 @@ export class Precipitation {
   setBatterySaver(enabled: boolean) {
     this.battery = enabled;
     const tier = enabled ? "battery" : "smooth";
-    this.rain.geometry.instanceCount = Math.round(LOOK.rain.drops[tier] * this.share);
-    this.splashes.geometry.instanceCount = Math.round(LOOK.rain.splashes * this.share);
+    this.rain.geometry.instanceCount = Math.round(
+      LOOK.rain.drops[tier] * this.share,
+    );
+    this.splashes.geometry.instanceCount = Math.round(
+      LOOK.rain.splashes * this.share,
+    );
     this.rain.visible = this.current === "rain";
     this.splashes.visible = this.spray.visible =
       this.current === "rain" && !enabled;
@@ -405,12 +409,14 @@ const SHARED_VERTEX = /* glsl */ `
     vec3 light = ambient * unlit;
     for (int i = 0; i < ${GLOW_LAMPS}; i++) {
       vec3 to = p - hfLamps[i].xyz;
-      light += hfLampColors[i] * (step(1e-4, hfLamps[i].w) * practicals / (1. + dot(to, to) * hfGlowFalloff));
+      // A lamp lights what is around and under it: nothing on a roof well above it.
+      light += hfLampColors[i] * (step(1e-4, hfLamps[i].w) * practicals * (1. - smoothstep(2.5, 5., to.y)) / (1. + dot(to, to) * hfGlowFalloff));
     }
     for (int i = 0; i < ${WEATHER_CONES}; i++) {
       vec3 to = p - coneHeads[i];
-      float down = -to.y / coneShape.y;
-      float edge = coneShape.x * down + .2;
+      // A volume reaches from its head to the ground, in the street lamp's proportion.
+      float down = -to.y / max(coneHeads[i].y, .1);
+      float edge = coneShape.x * (coneHeads[i].y / coneShape.y) * down + .2;
       light += coneColors[i] * (step(0., down) * step(down, 1.) * smoothstep(edge, edge * .3, length(to.xz)) * mix(1., .3, down));
     }
     return light;
@@ -482,7 +488,10 @@ const SPLASH_VERTEX = /* glsl */ `
     vUv = vec2(position.x + .5, position.y);
     vec3 light = lightAt(at + vec3(0., .3, 0.), ${f(LOOK.rain.practicals, 2)}, ${f(LOOK.rain.ambient, 2)});
     vLight = light * (.35 + dot(light, vec3(.3333)) * 2.);
-    vAlpha = 1. - vAge;
+    // A fleck held at its smallest drawable size is fainter by as much as it was enlarged: far ones thin out instead of standing as marks.
+    float thin = min(1., ${f(LOOK.rain.splash)} / (pixel * reach * 1.4));
+    // Right in front of the camera a fleck is a mark on the lens: they come in a few metres out.
+    vAlpha = (1. - vAge) * thin * thin * smoothstep(8., 18., reach);
     vec4 mv = viewMatrix * vec4(p, 1.);
     vDepth = -mv.z;
     gl_Position = projectionMatrix * mv;
@@ -495,7 +504,10 @@ const SPLASH_FRAGMENT = /* glsl */ `
     // Two arms opening upward from a bright foot.
     float crown = smoothstep(.2, 0., abs(abs(x) - y * .7)) * smoothstep(1., .3, y);
     float foot = smoothstep(.55, 0., length(vec2(x, y * 2.5)));
-    gl_FragColor = vec4(vLight * ((crown * .4 + foot) * vAlpha * airFade(vDepth, .1, .15) * ${f(LOOK.rain.splashIntensity)}), 1.);
+    // A fleck shows only on the surface it landed on: over a roof that is cut away there is nothing under it.
+    float sceneAt = (cameraNear * cameraFar) / (cameraFar - (cameraFar - cameraNear) * texture2D(sceneDepth, gl_FragCoord.xy / resolution).x);
+    float onSurface = 1. - smoothstep(.5, 1.4, sceneAt - vDepth);
+    gl_FragColor = vec4(vLight * ((crown * .08 + foot) * vAlpha * airFade(vDepth, .1, .15) * onSurface * ${f(LOOK.rain.splashIntensity)}), 1.);
   }`;
 
 /** A thin drifting layer of bounce-spray just over open ground, lit per vertex like everything else in the air. */

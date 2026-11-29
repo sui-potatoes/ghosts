@@ -11,6 +11,7 @@
 import * as T from "three";
 import type { RunPiece } from "./catalog.ts";
 import { BACK, Build, C, H } from "./kit.ts";
+import { LOOK } from "../scene/look.ts";
 import { chiller, fridge, wallShelf } from "./konbini.ts";
 import { SHELL_T, shell } from "./street.ts";
 
@@ -175,9 +176,9 @@ export function doorDecor(b: Build) {
  * moon (the store that never sleeps). YANDOTTIR: a teal tile with a cream roof
  * over a bar (a station shelter). Plain: a grey tile with a ring.
  */
-function logo(b: Build, g: T.Object3D, x: number, y: number, z: number, size: number) {
+function logo(b: Build, g: T.Object3D, x: number, y: number, z: number, size: number, glow: number = LOOK.shop.mark) {
   const [ground, ink] = b.finish === "eleventy" ? [0x2a2238, 0xf2c14e] : b.finish === "yandottir" ? [0x1d6f6a, 0xf6e7d0] : [0x46505a, 0xe8e8e4];
-  const lit = (c: number) => b.kit.material(c, 0, 0.5, 0.7, c);
+  const lit = (c: number) => b.kit.material(c, 0, 0.5, glow, c, "night");
   b.box(x, y, z, size, size, 0.02, lit(ground), g);
   if (b.finish === "eleventy") {
     b.cyl(x, y, z + 0.012, size * 0.32, 0.004, lit(ink), 24, g).rotation.x = Math.PI / 2;
@@ -190,7 +191,7 @@ function logo(b: Build, g: T.Object3D, x: number, y: number, z: number, size: nu
 
 /** The fascia: a lit sign band over the glass, one module long; `mark` carries the logo and wordmark. */
 export function fascia(b: Build, mark: boolean) {
-  const lit = b.kit.material(0xf2f0ea, 0, 0.5, 0.55, 0xf2f0ea);
+  const lit = b.kit.material(0xf2f0ea, 0, 0.5, LOOK.shop.fascia, 0xffe6c2, "night");
   b.box(0, 0.22, 0.07, C, 0.48, 0.14, b.header);
   b.box(0, 0.24, 0.142, C, 0.34, 0.004, lit);
   b.box(0, 0.02, 0.145, C, 0.04, 0.004, b.stripe);
@@ -216,13 +217,19 @@ export function bladeSign(b: Build) {
 export function pylonSign(b: Build) {
   b.box(0, 0.1, 0, 0.5, 0.2, 0.5, b.kit.material(0x7c7d78, 0, 0.9));
   b.box(0, 2.0, 0, 0.18, 4.0, 0.18, b.steel);
+  // A lit sign box: dark sides, two backlit acrylic faces brighter toward the middle, the mark
+  // and the wordmark the hottest thing on them, and a little of its colour on the ground below.
+  const { color, rim, face: mid, mark } = LOOK.shop.pylon;
   b.box(0, 4.6, 0, 1.3, 1.3, 0.3, b.header);
   for (const s of [1, -1]) {
     const face = b.frame(s > 0 ? 0 : Math.PI);
-    logo(b, face, 0, 4.85, 0.155, 0.6);
-    if (b.finish !== "plain") b.sign(b.finish, 0, 4.4, 0.156, 1.1, 0.22, face, "lit");
-    b.box(0, 4.1, 0.156, 1.2, 0.2, 0.004, b.stripe, face);
+    b.box(0, 4.6, 0.151, 1.22, 1.22, 0.004, b.kit.material(b.livery.header, 0, 0.5, rim, color, "night"), face);
+    b.box(0, 4.62, 0.153, 0.98, 0.98, 0.004, b.kit.material(b.livery.header, 0, 0.5, mid, color, "night"), face);
+    logo(b, face, 0, 4.85, 0.16, 0.6, mark);
+    if (b.finish !== "plain") b.sign(b.finish, 0, 4.4, 0.161, 1.1, 0.22, face, "lit");
+    b.box(0, 4.1, 0.161, 1.2, 0.2, 0.004, b.kit.material(b.livery.stripe, 0, 0.5, mark * 0.5, b.livery.stripe, "night"), face);
   }
+  b.root.userData.light = { color, intensity: LOOK.shop.pylon.wash, distance: 7, at: [0, 3.4, 0], night: true, cone: 0 };
 }
 
 /** Posters and price stickers on the inside of the glass, read from the street (+z). */
@@ -261,8 +268,8 @@ export function wholeRoof(b: Build, w: number, d: number) {
 /** A recessed LED panel in the ceiling; the lit one carries a lamp, the plain one only glows. */
 export function ceilingLight(b: Build, lit: boolean) {
   b.box(0, 2.95, 0, 1.2, 0.04, 0.6, b.kit.material(0xb8b6ae, 0.3, 0.5));
-  b.box(0, 2.928, 0, 1.12, 0.004, 0.52, b.kit.material(0xf2f8fa, 0, 0.4, 1.4, 0xe8f4ff));
-  if (lit) b.root.userData.light = { color: 0xe8f4ff, intensity: 6, distance: 9, at: [0, 2.8, 0] };
+  b.box(0, 2.928, 0, 1.12, 0.004, 0.52, b.kit.material(0xf2f8fa, 0, 0.4, 1.4, LOOK.shop.tube));
+  if (lit) b.root.userData.light = { color: LOOK.shop.tube, intensity: LOOK.shop.ceiling, distance: 9, at: [0, 2.8, 0] };
 }
 
 /** A street lamp post, its head reaching over the road (+z), carrying the lamp. */
@@ -271,8 +278,8 @@ export function streetLamp(b: Build) {
   b.cyl(0, 2.6, -0.3, 0.07, 5.2, steel, 10, b.root, 0.05);
   b.tube(new T.Vector3(0, 5.1, -0.3), new T.Vector3(0, 5.35, 0.55), 0.04, steel);
   b.box(0, 5.32, 0.7, 0.24, 0.1, 0.5, steel);
-  b.box(0, 5.265, 0.7, 0.18, 0.012, 0.4, b.kit.material(0xfff0d8, 0, 0.4, 1.6, 0xffe2b0));
-  b.root.userData.light = { color: 0xffe2b0, intensity: 75, distance: 14, at: [0, 5.0, 0.7], night: true };
+  b.box(0, 5.265, 0.7, 0.18, 0.012, 0.4, b.kit.material(0xfff0d8, 0, 0.4, 1.6, LOOK.shop.sodium, "night"));
+  b.root.userData.light = { color: LOOK.shop.sodium, intensity: 46, distance: 10, at: [0, 5.0, 0.7], night: true, cone: 0.55 };
 }
 
 /** A car-park floodlight: a tall pole with two square heads aimed down-forward (+z). */
@@ -283,18 +290,19 @@ export function floodlight(b: Build) {
   for (const x of [-0.35, 0.35]) {
     const head = b.box(x, 6.85, -0.1, 0.36, 0.28, 0.12, steel);
     head.rotation.x = -0.6;
-    b.box(x, 6.8, -0.03, 0.3, 0.2, 0.01, b.kit.material(0xf2f8fa, 0, 0.4, 1.6, 0xe8f4ff)).rotation.x = -0.6;
+    b.box(x, 6.8, -0.03, 0.3, 0.2, 0.01, b.kit.material(0xf2f8fa, 0, 0.4, 1.6, LOOK.shop.flood, "night")).rotation.x = -0.6;
   }
   // Candela: a point light's pool on the ground is intensity / height², so it has to outweigh the night's sun there.
-  b.root.userData.light = { color: 0xe8f4ff, intensity: 150, distance: 18, at: [0, 6.5, 2.4], night: true };
+  b.root.userData.light = { color: LOOK.shop.flood, intensity: 210, distance: 22, at: [0, 6.5, 2.4], night: true, cone: 0.85 };
 }
 
 /** A wall bulkhead light for an alley or a back door: a caged oval on the wall, lit. */
 export function bulkhead(b: Build) {
   b.box(0, 0, 0.03, 0.26, 0.16, 0.06, b.kit.material(0x2a2d30, 0.4, 0.5));
-  b.box(0, 0, 0.065, 0.2, 0.1, 0.02, b.kit.material(0xfff0d8, 0, 0.4, 1.2, 0xffe2b0));
+  // The lens glows; it carries no light of its own (a lamp this small costs every lit pixel
+  // more than it gives). A level that wants its pool hangs a light there.
+  b.box(0, 0, 0.065, 0.2, 0.1, 0.02, b.kit.material(0xfff0d8, 0, 0.4, 1.6, 0xffe2b0, "night"));
   for (const x of [-0.05, 0, 0.05]) b.box(x, 0, 0.078, 0.008, 0.11, 0.008, b.dark);
-  b.root.userData.light = { color: 0xffe2b0, intensity: 3, distance: 7, at: [0, -0.1, 0.3] };
 }
 
 /** The toilet door plate: トイレ on a small white sign at eye height. */
@@ -310,6 +318,4 @@ export function bulkheadOnBuilding(b: Build) {
   const inner = new Build(b.kit, "bulkhead-inner", b.finish, b.variant);
   bulkhead(inner);
   g.add(inner.root);
-  const light = inner.root.userData.light as { at: [number, number, number] };
-  b.root.userData.light = { ...inner.root.userData.light, at: [light.at[0], light.at[1] + 2.3, light.at[2] - H] };
 }
