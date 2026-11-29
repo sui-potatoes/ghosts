@@ -590,6 +590,10 @@ export class Battlefield {
       this.layout = null;
       this.controls.enabled = true;
     }
+    // The frame's darkened top and bottom (`.vignette` in style.css) stay off while the layout is drawn.
+    if (this.layout) this.host.dataset.layout = "on";
+    else delete this.host.dataset.layout;
+    this.post.setBare(!!this.layout);
     this.renderer.shadowMap.needsUpdate = true;
     this.invalidate();
   }

@@ -139,6 +139,14 @@ export class Post {
     this.mode = mode;
   }
 
+  /** The vignette and the grain off (the layout view) or back at the look's dials. */
+  setBare(bare: boolean) {
+    for (const { uniforms } of Object.values(this.frames)) {
+      uniforms.vignette.value.z = bare ? 0 : LOOK.vignette.strength;
+      uniforms.grain.value = bare ? 0 : LOOK.grain;
+    }
+  }
+
   /** Bloom only what glows: under the sun that takes a much higher threshold than under lamps. */
   setDaylight(daylight: boolean) {
     this.brightDown.uniforms.threshold.value = daylight

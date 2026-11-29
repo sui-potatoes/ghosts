@@ -95,6 +95,9 @@
       color-mix(in srgb, var(--background-color) 70%, transparent) 100%
     );
 }
+.encounter #viewport[data-layout] + .vignette {
+  display: none;
+}
 .encounter #world-labels {
   position: absolute;
   inset: 0;
