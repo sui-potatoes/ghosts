@@ -1,0 +1,59 @@
+/*
+ * Ranked's starting-squad screen (`SquadPick.tsx`). Everything it draws is
+ * the builder's (`grk-builder` in ranked.css: the grid, the stage, the panel,
+ * the rows, the primary) and the console's status strip (`StatusStrip`,
+ * missions.css). This sheet only places them.
+ */
+
+/* The strip across the top of the stage, on a panel's ground, as on the console's board. */
+.gui .grk-pick-stage .gui-ops-strip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    /* The hairline under the cells, not inside them: cells as tall as the board's. */
+    box-sizing: content-box;
+    background: var(--fill);
+    border-bottom: 1px solid var(--line);
+}
+
+/* The plates only name what stands there: the rows are the targets. */
+.gui .grk-pick-stage .sqv-podium {
+    pointer-events: none;
+}
+
+/* === Without the stage: the strip in its panel, the rows under it ===== */
+
+.gui .grk-pick[data-layout="list"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+}
+.gui .grk-pick-facts .gui-panel-body {
+    padding: 0;
+}
+
+/* A phone: every cell stays, two to a line. */
+@media (max-width: 760px) {
+    .gui .grk-pick-facts .gui-ops-strip {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-auto-rows: calc(var(--u) * 11);
+    }
+    .gui .grk-pick-facts .gui-ops-strip .gui-ops-readout {
+        display: flex;
+        margin-left: 0;
+        border-left: 0;
+        border-right: 0;
+    }
+    .gui .grk-pick-facts .gui-ops-strip .gui-ops-readout:nth-child(odd) {
+        border-right: 1px solid var(--line);
+    }
+    .gui .grk-pick-facts .gui-ops-strip .gui-ops-readout:nth-child(n + 3) {
+        border-top: 1px solid var(--line);
+    }
+    .gui .grk-pick-facts .gui-ops-strip .gui-ops-readout:last-child {
+        grid-column: 1 / -1;
+        border-right: 0;
+    }
+}

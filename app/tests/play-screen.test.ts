@@ -30,7 +30,7 @@ test("Play's sections in order: training, ranked, friendly, spectate", () => {
     assert.equal(DEFAULT_PLAY_TAB, "training");
 });
 
-test("the triggers step through the sections and wrap at either end", () => {
+test("the tab keys step through the sections and wrap at either end, as in Settings", () => {
     assert.equal(stepPlayTab("training", 1), "ranked");
     assert.equal(stepPlayTab("ranked", 1), "friendly");
     assert.equal(stepPlayTab("spectate", 1), "training");
@@ -68,7 +68,7 @@ test("the training operations deploy to their routes", () => {
     );
 });
 
-test("every section's screen wears the shared Play switch", () => {
+test("every section's screen wears the Play tabs the way Settings wears its categories", () => {
     for (const [file, id] of [
         ["../src/features/play/demo/index.tsx", "training"],
         ["../src/features/play/ranked/RankedView.tsx", "ranked"],
@@ -77,8 +77,23 @@ test("every section's screen wears the shared Play switch", () => {
     ]) {
         const src = read(file);
         assert.match(src, new RegExp(`usePlayNav\\("${id}"\\)`), file);
-        assert.match(src, /onSection=\{/, file);
+        // The header's tabs (top middle) on the tab keys; no sibling switch, no section keys.
+        assert.match(src, /tabs[=:]\s*\{?(top \? )?nav\.tabs/, file);
+        assert.match(src, /onTab=\{(top \? )?nav\.onTab/, file);
+        assert.doesNotMatch(src, /siblings|onSection/, file);
     }
+    const nav = read("../src/features/play/nav.tsx");
+    assert.match(nav, /<Tabs\b/);
+    assert.match(nav, /replace: true/);
+});
+
+test("Training flips its board on the screen's Reset, clear of the tab keys", () => {
+    const src = read("../src/features/play/demo/index.tsx");
+    assert.match(src, /<FocusRoot back=\{back\} onTab=\{nav\.onTab\} reset=\{flip\}>/);
+    assert.match(src, /action: "reset"/);
+    const board = read("../src/features/missions/OpsBoard.tsx");
+    assert.doesNotMatch(board, /<Tabs\b/);
+    assert.match(board, /<Glyph action="reset"/);
 });
 
 test("the old Play routes land on a section; contract and faction wars are gone", () => {

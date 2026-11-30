@@ -69,7 +69,7 @@ import {
     type SavedType,
 } from "./presets";
 import { ManageSquad, SAVE_SQUAD, SavedSquadList, squadRowId } from "./SavedSquads";
-import { editorOptions, UnitEditor, type EditorStep } from "./UnitEditor";
+import { editorLabel, editorOptions, UnitEditor, type EditorStep } from "./UnitEditor";
 import "./ranked.css";
 
 export type SquadBuilderProps = {
@@ -102,8 +102,8 @@ export type SquadBuilderProps = {
     stageOverlay?: ReactNode;
     /** The search has started: the lamps strike on in turn, the editor is closed. */
     searching?: boolean;
-    /** Put the cursor on the first unit on mount (default true). */
-    autoFocus?: boolean;
+    /** Put the cursor on the first unit on mount (default true), or on the row with this id. */
+    autoFocus?: boolean | string;
 };
 
 type PromptState =
@@ -144,7 +144,7 @@ function useNarrow(): boolean {
 }
 
 /** Whether this browser can give the stage a WebGL context at all. */
-function webglAvailable(): boolean {
+export function webglAvailable(): boolean {
     try {
         const canvas = document.createElement("canvas");
         const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
@@ -156,7 +156,8 @@ function webglAvailable(): boolean {
     }
 }
 
-function useStill(): boolean {
+/** Motion reduced by the OS or the game's own setting. */
+export function useStill(): boolean {
     const [settings] = useSettings();
     const [os, setOs] = useState(
         () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -260,7 +261,7 @@ export function SquadBuilder({
         setManaging(null);
     }, [mode, searching]);
     useLayoutEffect(() => {
-        if (autoFocus) store.focus(standId(0), false);
+        if (autoFocus) store.focus(typeof autoFocus === "string" ? autoFocus : standId(0), false);
         // Once, on arrival, and when the stands become rows or figures.
     }, [store, staged]);
 
@@ -278,8 +279,9 @@ export function SquadBuilder({
         if (editing === null) return;
         const before = stands[editing];
         setStands(applyOption(stands, editing, option, rating));
+        // One decision at a time: a choice goes back to the unit's slots.
+        setStep("gear");
         if (option.group === "preset") {
-            setStep("gear");
             if (!before || before.preset !== option.unit.preset || !sameKit(before, option.unit))
                 setStruck((s) => ({ index: editing, n: (s?.n ?? 0) + 1 }));
         }
@@ -374,7 +376,7 @@ export function SquadBuilder({
     let label = "Squad";
     let body: ReactNode;
     if (editing !== null) {
-        label = `Unit ${unitNumber(editing)} · ${!unit || step === "type" ? "Unit type" : "Equipment"}`;
+        label = `Unit ${unitNumber(editing)} · ${editorLabel(unit ? step : "type")}`;
         body = (
             <UnitEditor
                 stands={stands}

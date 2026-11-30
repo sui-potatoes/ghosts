@@ -146,7 +146,7 @@ function basics(base: DemoScenario, engine: Engine | null): Mission {
         place: "Tactical simulation",
         issuer: "GHOSTS / TRAINING",
         brief: [
-            "One room, rebuilt for every lesson. Orders arrive one at a time on the card, and each one waits until it is carried out",
+            "One room, rebuilt for every lesson. Each chapter's tasks are listed on the card and tick off as they are carried out",
         ],
         objectives: [{ title: "Clear the room" }],
         facts: [

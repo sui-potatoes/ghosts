@@ -878,6 +878,41 @@ test("the screen's Help runs from anywhere, waits behind a prompt and presses no
     assert.equal(s.command("help"), undefined);
 });
 
+test("the screen's own Reset runs where a target has none, yields to a target's own and to any scope", () => {
+    const s = store();
+    add(s, "a", "list", box(0, 0));
+    const own: Command = { action: "reset", label: "Default", run: () => undefined };
+    s.register({ id: "b", group: "list", scope: "root", el: box(0, 40), commands: [own] });
+    s.focus("a");
+    let flips = 0;
+    const flip: Command = { action: "reset", label: "Site view", run: () => flips++ };
+    assert.equal(s.command("reset"), undefined);
+    assert.equal(s.setReset(flip), true);
+    assert.equal(s.setReset(flip), false);
+    assert.equal(s.setReset({ ...flip, label: "World view" }), true);
+    assert.equal(s.setReset(flip), true);
+    assert.equal(s.command("reset"), flip);
+    assert.equal(s.invoke("reset"), true);
+    assert.equal(flips, 1);
+    // Pressed in the bar, not on the focused row.
+    assert.equal(s.pulse?.action, "reset");
+    assert.notEqual(s.pulse?.id, "a");
+    // A target's own Reset wins.
+    s.focus("b");
+    assert.equal(s.command("reset"), own);
+    s.focus("a");
+    // A picker or a prompt over the screen holds it.
+    s.pushScope("picker", back);
+    assert.equal(s.command("reset"), undefined);
+    s.popScope("picker");
+    s.pushScope("prompt", back, true);
+    assert.equal(s.invoke("reset"), false);
+    s.popScope("prompt");
+    assert.equal(flips, 1);
+    assert.equal(s.setReset(undefined), true);
+    assert.equal(s.command("reset"), undefined);
+});
+
 test("the bar puts the screen's Help first, before Reset and Confirm, on every input", () => {
     const commands: Command[] = [
         { action: "confirm", label: "Open" },

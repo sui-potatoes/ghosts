@@ -13,6 +13,7 @@ import {
     sitesOf,
     between,
     foldX,
+    inFrame,
     nearestTurn,
     panView,
     stepZoom,
@@ -196,4 +197,21 @@ test("every continent name sits on the base map", () => {
         const p = project(c.lat, c.lon);
         assert.ok(p.x > 0 && p.x < WORLD.width && p.y > 0 && p.y < WORLD.height, c.name);
     }
+});
+
+test("only a pin inside the board's frame is a cursor target: none is left out of sight to walk onto", () => {
+    const box = { width: 900, height: 600 };
+    assert.equal(inFrame({ x: 400, y: 300 }, box), true);
+    assert.equal(inFrame({ x: 0, y: 0 }, box), true);
+    assert.equal(inFrame({ x: 900, y: 600 }, box), true);
+    // Dubai beside Tokyo at 4x lands left of the frame, under the queue: no target.
+    assert.equal(inFrame({ x: -450, y: 380 }, box), false);
+    assert.equal(inFrame({ x: 901, y: 300 }, box), false);
+    assert.equal(inFrame({ x: 400, y: -1 }, box), false);
+    assert.equal(inFrame({ x: 400, y: 640 }, box), false);
+    const board = readFileSync(
+        new URL("../src/features/missions/WorldBoard.tsx", import.meta.url),
+        "utf8",
+    );
+    assert.match(board, /if \(!inFrame\(p, box\)\) return null;/);
 });

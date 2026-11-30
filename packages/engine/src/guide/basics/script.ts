@@ -11,8 +11,8 @@
  * marked tiles, the lesson shots land as the words say, and the targets act
  * as the lesson needs.
  *
- * 1. Contact: turn, zoom and pan the view, select VEX, aim, fire: the first
- *    target goes down; end the turn.
+ * 1. Contact: turn, zoom and pan the view (any order), select VEX, aim,
+ *    fire: the first target goes down; end the turn.
  * 2. Cover: stand on the wrong side of a crate and get hit, vault to the right
  *    side and watch the shot miss, flank the shooter and drop it.
  * 3. Grenade: reload, blow away the crates boxing a target in, end the turn
@@ -20,6 +20,9 @@
  * 4. Squad: switch operators, daze the flanker with GHOST's flashbang, VEX's
  *    frag on the pair, BISHOP and GHOST finish them, the dazed flanker misses,
  *    down it to win.
+ *
+ * Each stage but the last ends on a card that says it is complete and waits
+ * for the player to continue; the last ends on the run's closing card.
  */
 import { GRENADE_RADIUS } from "../../action-registry.ts";
 import type { Command, GameEvent } from "../../events.ts";
@@ -28,7 +31,7 @@ import type { StepSpec } from "../director.ts";
 import { fixShot, type ShotOutcome } from "../dice.ts";
 import type { GuideScript } from "../run.ts";
 import type { GuideIntent, GuideSnapshot, GuideUnit, Pointer } from "../types.ts";
-import { STAGE_CONTROLS, STAGE_TITLES, STEPS } from "./copy.ts";
+import { STAGE_CONTEXT, STAGE_TITLES, STEPS } from "./copy.ts";
 import { cell, roomCells, type StageId } from "./level.ts";
 
 /** The operators and the targets, by the ids every stage deploys them under. */
@@ -59,20 +62,34 @@ export function burstFits(now: GuideSnapshot, p: Cell | null, ids: string[]): bo
   return ids.every((id) => down(now, id) || hit.some((u) => u.id === id)) && !hit.some((u) => !u.enemy);
 }
 
-/** How far each camera step wants the view turned (radians), zoomed (share of the distance) or panned (metres). */
-const CAMERA = { turned: 0.35, zoomed: 0.15, panned: 1.2 };
+/**
+ * How far the view has to move for a camera task to tick: a small deliberate
+ * move counts. Turned in radians (Q or E turns 0.79; a drag of about 20 px
+ * does it), zoomed as a share of the distance (one wheel notch is about 0.05,
+ * a short two-finger scroll or pinch on a trackpad does it), panned in metres
+ * (one W A S D press slides 0.68).
+ */
+export const CAMERA = { turned: 0.12, zoomed: 0.04, panned: 0.5 };
+const CAMERA_KEYS = ["turned", "zoomed", "panned"] as const;
 
-/** One camera control, confirmed by itself. */
-const cameraStep = (id: "turn" | "zoom" | "pan", index: 0 | 1 | 2): StepSpec => {
-  const key = (["turned", "zoomed", "panned"] as const)[index];
+/**
+ * Look around: turn, zoom and pan, each its own task, ticked by itself in any
+ * order. Travel totals never go down, so a tick stays ticked. Next passes it.
+ */
+const lookAround = (id: string): StepSpec => {
+  const ticks = (now: GuideSnapshot, start: GuideSnapshot) => CAMERA_KEYS.map((key) => now.camera[key] - start.camera[key] >= CAMERA[key]);
   return {
     id,
     frame: false,
     passable: true,
-    done: (now, start) => now.camera[key] - start.camera[key] >= CAMERA[key],
+    ticks,
+    done: (now, start) => ticks(now, start).every(Boolean),
     permits: () => false,
   };
 };
+
+/** A chapter's closing card: everything done, the player continues to the next chapter. */
+const chapterEnd = (id: string): StepSpec => ({ id, confirm: true, chapterEnd: true, permits: () => false });
 
 /** End the turn and watch theirs: done when it is the player's turn again and the scene is still. */
 const endTurn = (id: string): StepSpec => ({
@@ -105,8 +122,7 @@ const fire = (id: string, who: string, target: string, active: string[], done?: 
   id,
   unit: who,
   done: done ?? ((now, start) => did(now, start, "shot", who)),
-  permits: (i) =>
-    selectingOf(active)(i) || arming(i, who, "fire") || (i.type === "fire" && i.unit === who && i.target === target),
+  permits: (i) => selectingOf(active)(i) || arming(i, who, "fire") || (i.type === "fire" && i.unit === who && i.target === target),
   point: (now) =>
     now.mode === "fire" ? [{ hud: "odds" }, { hud: "confirm" }, { unit: target }] : [{ hud: "command:Attack" }, { unit: target }],
 });
@@ -219,12 +235,11 @@ export const STAGES: StageSpec[] = [
     hp: { [T1]: 4 },
     dice: plainHit,
     steps: [
-      { ...cameraStep("turn", 0), stage: "contact" },
-      cameraStep("zoom", 1),
-      cameraStep("pan", 2),
+      { ...lookAround("look"), stage: "contact" },
       select("select", VEX, ONE),
       fire("fire", VEX, T1, ONE),
       endTurn("end-turn"),
+      chapterEnd("contact-done"),
     ],
   },
   {
@@ -249,6 +264,7 @@ export const STAGES: StageSpec[] = [
       endTurn("miss"),
       moveTo("flank", VEX, TILES.cover.flank, ONE, [{ unit: T1 }]),
       fire("drop", VEX, T1, ONE, (now) => down(now, T1)),
+      chapterEnd("cover-done"),
     ],
   },
   {
@@ -275,6 +291,7 @@ export const STAGES: StageSpec[] = [
       toss("frag", VEX, "grenade", "Grenade", [T1], () => TILES.grenade.target, ONE),
       endTurn("their-shot"),
       fire("finish", VEX, T1, ONE, (now) => down(now, T1)),
+      chapterEnd("grenade-done"),
     ],
   },
   {
@@ -320,14 +337,13 @@ export function basicsScript(scenarios: (id: StageId) => import("../../scenario.
   return {
     steps: STEP_SPECS,
     copy: STEPS,
-    stages: STAGES.map((s) => ({ id: s.id, title: STAGE_TITLES[s.id] })),
+    stages: STAGES.map((s) => ({ id: s.id, title: STAGE_TITLES[s.id], context: STAGE_CONTEXT[s.id] })),
     stageScenario: (id) => scenarios(id as StageId),
     dice: (game, command) => stageOfGame(game)?.dice?.(game, command) ?? null,
     hostileTurn: (game) => {
       const stage = stageOfGame(game);
       return stage?.turn ? stage.turn(game) : passiveTurn(game);
     },
-    controls: STAGE_CONTROLS,
     frame: roomCells(),
     relations: true,
     simulation: true,

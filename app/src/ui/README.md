@@ -82,7 +82,11 @@ export default function Screen() {
   it is mounted, so the root `back` command is the way out. Dialogs that use
   `useBack` and open above the screen still close first. `onTab` gets the
   bumpers / Q·E, `onSection` the triggers / PgUp·PgDn; both only while no
-  scope is stacked.
+  scope is stacked. A screen whose sections are its header tabs (Settings,
+  Play) keeps the tab keys for them; a secondary switch of its own (Training's
+  World · Site board) is the root's `reset`: a Reset command offered in the
+  bar and on its key wherever the focused target has no Reset of its own,
+  while no scope is stacked.
 - Help: the shell wraps the routes in `ScreenHelp` (`features/intro/store.ts`,
   `IntroHelp`), so every unpinned `FocusRoot` on a screen with a first-visit
   intro offers Help first in the bar, on the help key (H) and pad Y; it opens
@@ -133,7 +137,7 @@ runs the primary on the first click (see Mouse and touch).
 | `Panel`       | `label?`, `meta?`, `foot?`, `variant?: "solid" \| "ghost"`                                                                          |
 | `Eyebrow`     | `children`, `meta?` — a heading inside a panel                                                                                      |
 | `List`        | `label` — a column of rows that scrolls inside itself                                                                               |
-| `ListRow`     | `name`, `thumb?`, `kind?`, `tag?`, `tagTone?`, `selected?`, `locked?`                                                               |
+| `ListRow`     | `name`, `index?`, `thumb?`, `kind?`, `tag?`, `tagTone?`, `selected?`, `locked?`                                                     |
 | `Thumb`       | `src?`, `icon?` — a row's leading picture                                                                                           |
 | `StatRow`     | `label`, `icon?`, `value`, `base?`, `max`, `text?`, `lowerIsBetter?`                                                                |
 | `SlotRow`     | `slot`, `icon?`, `image?`, `item?`                                                                                                  |

@@ -23,6 +23,7 @@ import {
     CONTINENTS,
     glideMs,
     graticule,
+    inFrame,
     onScreen,
     panView,
     siteOf,
@@ -146,6 +147,8 @@ export function WorldBoard({ missions, mission, active = true, zoom, onZoom }: W
                     {marks &&
                         sites.map((s) => {
                             const p = onScreen(view, s.lat, s.lon, centre);
+                            // A city outside the frame has no pin: the cursor never goes where it cannot be seen.
+                            if (!inFrame(p, box)) return null;
                             return (
                                 <Pin
                                     key={s.key}

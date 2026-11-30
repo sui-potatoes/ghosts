@@ -6,9 +6,10 @@
  * pieces in `features/missions`): the operations queue, the situation board
  * locked on one of them, the briefing with the commit, and the status strip.
  * This file only maps the trainings onto missions (`missions.ts`) and deploys
- * to each one's route. No sign-in, no account. The Play sections switch in
- * the header (`usePlayNav`); Back returns to the menu; leaving an operation
- * returns here.
+ * to each one's route. No sign-in, no account. The Play sections are the
+ * header's tabs (`usePlayNav`), so the board's World / Site switch is the
+ * screen's Reset (`FocusRoot`'s `reset`), also a click on the board's header;
+ * Back returns to the menu; leaving an operation returns here.
  */
 
 import { Suspense, use, useState } from "react";
@@ -46,17 +47,22 @@ export function DemoScreen() {
     const glyphs = useGlyphSet();
     const nav = usePlayNav("training");
     const back: Command = { action: "back", label: "Menu", run: leave };
-    // The board opens on the planet; the tabs (bumpers) switch to the site and back.
+    // The board opens on the planet; the screen's Reset switches to the site and back.
     const [view, setView] = useState<BoardView>("world");
-    const step = () => setView((v) => (v === "world" ? "site" : "world"));
+    const flip: Command = {
+        action: "reset",
+        // One word: on a phone the bar also holds Help, Start and Menu.
+        label: view === "world" ? "Site" : "World",
+        run: () => setView((v) => (v === "world" ? "site" : "world")),
+    };
     const frame: FrameProps = {
         location: nav.location,
         onLocation: leave,
-        siblings: nav.siblings,
+        tabs: nav.tabs,
         columns: "minmax(0, 1fr)",
     };
     return (
-        <FocusRoot back={back} onTab={step} onSection={nav.onSection}>
+        <FocusRoot back={back} onTab={nav.onTab} reset={flip}>
             <Suspense
                 fallback={
                     <ScreenFrame {...frame} commands={<FocusCommandBar glyphs={glyphs} />}>
@@ -83,7 +89,7 @@ export function DemoScreen() {
 type FrameProps = {
     location: string[];
     onLocation: () => void;
-    siblings: PlayNav["siblings"];
+    tabs: PlayNav["tabs"];
     columns: string;
 };
 

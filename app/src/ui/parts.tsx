@@ -81,6 +81,8 @@ export function Thumb({ src, icon }: { src?: string; icon?: IconName }) {
 
 type ListRowProps = Focus & {
     name: string;
+    /** The row's place in a numbered list (`01`), before everything else. */
+    index?: string;
     /** Leading picture: a gear thumbnail, a portrait, a pictogram. */
     thumb?: ReactNode;
     /** A second line, only when it tells the rows apart. */
@@ -101,6 +103,7 @@ type ListRowProps = Focus & {
  */
 export function ListRow({
     name,
+    index,
     thumb,
     kind,
     tag,
@@ -120,6 +123,7 @@ export function ListRow({
             aria-selected={selected}
             {...props}
         >
+            {index && <span className="gui-row-index">{index}</span>}
             {thumb}
             <span className="gui-row-main">
                 <span className="gui-row-name">{name}</span>

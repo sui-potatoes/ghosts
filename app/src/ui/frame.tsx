@@ -138,26 +138,8 @@ type SiblingProps = {
 /** The breadcrumb's last step as a switch between sibling sections. */
 function Siblings({ sections, active, onSelect, glyphs }: SiblingProps) {
     const store = useFocusStore();
-    const strip = useRef<HTMLElement>(null);
-    // On a phone the switch slides sideways: keep the active section in view,
-    // also when the status chips beside it fill in and narrow it.
-    useEffect(() => {
-        const s = strip.current;
-        if (!s) return;
-        const center = () => {
-            const here = s.querySelector<HTMLElement>("[data-here]");
-            if (!here || s.scrollWidth <= s.clientWidth) return;
-            const t = here.getBoundingClientRect();
-            const r = s.getBoundingClientRect();
-            s.scrollLeft += t.left - r.left - (r.width - t.width) / 2;
-        };
-        center();
-        const observer = new ResizeObserver(center);
-        observer.observe(s);
-        return () => observer.disconnect();
-    }, [active]);
     return (
-        <span ref={strip} className="gui-siblings">
+        <span className="gui-siblings">
             <Glyph action="prev-section" set={glyphs} />
             {sections.map((section, i) => (
                 <span key={section.id} className="gui-sibling-wrap">
@@ -225,14 +207,22 @@ type TabsProps = {
 export function Tabs({ tabs, active, onSelect, glyphs }: TabsProps) {
     const store = useFocusStore();
     const nav = useRef<HTMLElement>(null);
-    // On a narrow screen the strip slides sideways: keep the active tab in view.
+    // On a narrow screen the strip slides sideways: keep the active tab in view,
+    // also when the status chips beside it fill in and narrow it.
     useEffect(() => {
         const strip = nav.current?.parentElement;
-        const tab = nav.current?.querySelector<HTMLElement>("[data-active]");
-        if (!strip || !tab || strip.scrollWidth <= strip.clientWidth) return;
-        const t = tab.getBoundingClientRect();
-        const s = strip.getBoundingClientRect();
-        strip.scrollLeft += t.left - s.left - (s.width - t.width) / 2;
+        if (!strip) return;
+        const center = () => {
+            const tab = nav.current?.querySelector<HTMLElement>("[data-active]");
+            if (!tab || strip.scrollWidth <= strip.clientWidth) return;
+            const t = tab.getBoundingClientRect();
+            const s = strip.getBoundingClientRect();
+            strip.scrollLeft += t.left - s.left - (s.width - t.width) / 2;
+        };
+        center();
+        const observer = new ResizeObserver(center);
+        observer.observe(strip);
+        return () => observer.disconnect();
     }, [active]);
     return (
         <nav ref={nav} className="gui-tabs" aria-label="Sections">

@@ -242,6 +242,12 @@ type RootProps = {
     onTab?: (step: 1 | -1) => void;
     /** Trigger / PageUp-PageDown section switching (HQ / Squad ⇄ Armory). */
     onSection?: (step: 1 | -1) => void;
+    /**
+     * The screen's own Reset (a view switch): on the reset key and in the bar
+     * wherever the focused target has no Reset of its own, while no scope is
+     * stacked.
+     */
+    reset?: Command;
     /** Stays the top input consumer even when a screen mounts after it (first-visit intros). */
     pinned?: boolean;
     children: ReactNode;
@@ -260,16 +266,18 @@ export const ScreenHelp = createContext<Command | null>(null);
  * aside: the root back command is the way out, and dialogs registered with
  * `useBack` above the screen still close first.
  */
-export function FocusRoot({ back, onTab, onSection, pinned, children }: RootProps) {
+export function FocusRoot({ back, onTab, onSection, reset, pinned, children }: RootProps) {
     const [store] = useState(() => new FocusStore(back, SOUNDS));
     store.setRootBack(back);
+    // Set while rendering, like Help: the bar's draw has the current label.
+    const resetChanged = store.setReset(reset);
     const screenHelp = useContext(ScreenHelp);
     const help = pinned ? undefined : (screenHelp ?? undefined);
     // Set while rendering, so the bar's first draw has it; a later change redraws it.
     const helpChanged = store.setHelp(help);
     useLayoutEffect(() => {
-        if (helpChanged) store.relayout();
-    }, [store, helpChanged, help]);
+        if (helpChanged || resetChanged) store.relayout();
+    }, [store, helpChanged, resetChanged, help, reset?.label]);
     const tab = useRef(onTab);
     tab.current = onTab;
     const section = useRef(onSection);

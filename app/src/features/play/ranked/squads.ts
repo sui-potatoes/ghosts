@@ -36,8 +36,8 @@ type Role = {
 export type SquadPreset = {
     id: SquadPresetId;
     name: string;
-    /** How the squad plays, for the card. */
-    description: string;
+    /** How it plays in a few words, for the card. */
+    tagline: string;
     /** The roles of a 4x4 squad; a 3x3 squad takes the first three. */
     roles: Role[];
     /** An item the preset is built around: before the tier unlocks it, the preset is not offered. */
@@ -118,24 +118,21 @@ export const SQUAD_PRESETS: readonly SquadPreset[] = [
     {
         id: "balanced",
         name: "Balanced",
-        description:
-            "A line unit holds the middle, a marksman covers from range and a runner flanks with a grenade; four a side adds a heavy. Ready for any map, weak at none.",
+        tagline: "Every role covered",
         roles: [LINE, MARKSMAN, RUNNER, HEAVY],
         even: 0.004,
     },
     {
         id: "assault",
         name: "Assault",
-        description:
-            "Frag grenades and armor first, rifles after. Close the distance, blow open the cover and win the trade up close.",
+        tagline: "Rush in, blow open their cover",
         roles: [LINE, LINE, LINE, LINE],
         even: 0.02,
     },
     {
         id: "marksmen",
         name: "Marksmen",
-        description:
-            "The longest rifles the rank allows on every unit, in light armor, with smoke where the credits stretch. Hold the long lanes and end the fight before it gets close.",
+        tagline: "Hold the long lanes",
         roles: [MARKSMAN, MARKSMAN, MARKSMAN, MARKSMAN],
         needs: "rifle-2",
         even: 0.02,
@@ -143,8 +140,7 @@ export const SQUAD_PRESETS: readonly SquadPreset[] = [
     {
         id: "bulwark",
         name: "Bulwark",
-        description:
-            "Armor before anything else, heavy where the rank allows, and flashbangs to stall a push. Slow to move, hard to put down.",
+        tagline: "Stall the push, then outlast it",
         roles: [HEAVY, HEAVY, HEAVY, HEAVY],
         even: 0.02,
     },

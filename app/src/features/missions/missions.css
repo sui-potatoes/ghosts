@@ -741,7 +741,7 @@
 
 /* === World view ===================================================== */
 
-/* The board's view tabs sit in its header, at the header's height. */
+/* The board's World · Site switch sits in its header, at the header's height. */
 .gui-ops-board .gui-panel-meta {
     align-self: stretch;
     display: flex;

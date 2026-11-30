@@ -526,7 +526,7 @@ test("Spectate: three game panels, Refresh to read again, Play leads to Ranked, 
     const list = read("../src/features/watch/WatchList.tsx");
     for (const title of ['"Live matches"', '"Recent matches"', '"My matches"'])
         assert.ok(list.includes(title), title);
-    // Titled by Play's switch, as its Spectate section.
+    // Titled by Play's tabs, as its Spectate section.
     assert.ok(list.includes('usePlayNav("spectate")'));
     assert.ok(list.includes("Sign in to see your matches"));
     assert.ok(list.includes('"No matches yet"'));

@@ -27,6 +27,10 @@ import * as T from "three";
 export const PODIUMS = 3;
 const SPACING = 1.5;
 const PLINTH_TOP = 0.32;
+/** The fog's band, for a camera at `FOG_CAMERA_Z` (a stage a little wider than tall). */
+const FOG_NEAR = 7;
+const FOG_FAR = 13;
+const FOG_CAMERA_Z = 8.7;
 
 export type Anchor = { x: number; top: number; base: number; width: number };
 
@@ -178,7 +182,8 @@ export function createPodiumScene(
 
     const scene = new T.Scene();
     scene.background = background;
-    scene.fog = new T.Fog(background, 7, 13);
+    const fog = new T.Fog(background, FOG_NEAR, FOG_FAR);
+    scene.fog = fog;
     // Low fill: a podium without its own light reads as a silhouette.
     scene.add(new T.HemisphereLight(0xc8d0d4, 0x0c0e10, projector ? 0.03 : 0.32));
     if (!projector) {
@@ -371,6 +376,11 @@ export function createPodiumScene(
         const distance = Math.max(halfH / tanV, halfW / (tanV * camera.aspect));
         camera.position.set(0, 1.75, distance + 0.6);
         camera.lookAt(target);
+        // A narrow stage pulls the camera back to fit the row: the fog goes back
+        // with it, or the figures sink into it. Wider stages keep the band as it is.
+        const back = Math.max(0, camera.position.z - FOG_CAMERA_Z);
+        fog.near = FOG_NEAR + back;
+        fog.far = FOG_FAR + back;
         camera.updateProjectionMatrix();
         draw();
         onLayout(anchors());

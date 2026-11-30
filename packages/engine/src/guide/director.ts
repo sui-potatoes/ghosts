@@ -32,8 +32,10 @@ export interface StepSpec {
   point?: (now: GuideSnapshot) => Pointer[];
   /** The unit the step is about: the card asks for it first while another is selected. */
   unit?: string;
-  /** Progress ticks shown with the step (the camera's three moves). */
+  /** The step's tasks, each ticked by itself in any order (the camera's moves); the step is done once all are. */
   ticks?: (now: GuideSnapshot, start: GuideSnapshot) => boolean[];
+  /** A step that only tells, closing its stage: the chapter is complete, the player continues to the next. */
+  chapterEnd?: boolean;
   /** `false`: the step leaves the camera where the player puts it (looking around); others frame the arena. */
   frame?: false;
   /** Who covers whom to draw during the step, as `[shooter, operator]`; the target in sight and the operator in hand when absent. */

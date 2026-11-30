@@ -81,7 +81,10 @@ export const INTROS: Record<IntroId, Intro> = {
         title: "Training",
         lead: "Single-player operations against the AI, with nothing at stake and no sign-in needed",
         list: [
-            ["Basics", "Lessons in a simulation room, one order at a time. Start here"],
+            [
+                "Basics",
+                "Lessons in a simulation room, each chapter a short list of tasks. Start here",
+            ],
             [
                 "Operations",
                 "Black Rain, Night Shift and Paper Trail, each with its own briefing and objectives",
@@ -103,7 +106,7 @@ export const INTROS: Record<IntroId, Intro> = {
             ],
             [
                 "Squad",
-                "Choose a starting squad, then change the size or swap any unit's weapon, armor or utility",
+                "Pick the size and a starting squad, then swap any unit's weapon, armor or utility",
             ],
             [
                 "Find match",

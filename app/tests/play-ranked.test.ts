@@ -531,3 +531,106 @@ test("a ranked field: the player's names from the builder, the opponent's by rol
     const bare = rankedField(game, game.id, side, mapUnits(game), null);
     assert.deepEqual([...bare.mine.names].sort(), ["Assault", "Recruit", "Sniper"]);
 });
+
+/* === The unit editor's stats card and option lines ===================== */
+
+test("the editor shows each slot's key stats, with the change a choice makes", async () => {
+    const { statBoard, KEY_STATS, ALL_STATS } =
+        await import("../src/features/play/ranked/editor-model.ts");
+    const now: Loadout = { preset: "recruit", weapon: "rifle-1", armor: "armor-1", utility: null };
+    // the unit as it is: values, no change
+    const plain = statBoard("weapon", now, null);
+    assert.deepEqual(
+        plain.map((r) => r.key),
+        KEY_STATS.weapon,
+    );
+    assert.ok(plain.every((r) => r.trend === "even" && r.change === "" && r.was === null));
+    // the plasma rifle against the standard one: harder hits, more crits, longer reach
+    const plasma = statBoard("weapon", now, { ...now, weapon: "rifle-3" });
+    const by = Object.fromEntries(plasma.map((r) => [r.key, r]));
+    assert.equal(by.damage.text, "5–8");
+    assert.equal(by.damage.change, "▲ from 2–7");
+    assert.equal(by.critChance.text, "30%");
+    assert.equal(by.critChance.change, "▲ +20");
+    assert.equal(by.range.change, "▲ +1");
+    assert.ok(plasma.every((r) => r.trend === "buff" && r.max >= r.value));
+    // heavy armor: more armor and health, slower, no dodge
+    const heavy = statBoard("armor", now, { ...now, armor: "armor-3" });
+    const trend = Object.fromEntries(heavy.map((r) => [r.key, r.trend]));
+    assert.deepEqual(trend, { armor: "buff", hp: "buff", dodge: "nerf", mobility: "nerf" });
+    assert.equal(heavy.find((r) => r.key === "mobility")!.change, "▼ −1");
+    // a grenade gives a throw; none takes it away
+    const frag = statBoard("utility", now, { ...now, utility: "frag-grenade" });
+    assert.deepEqual(
+        frag.map((r) => [r.key, r.value, r.was!.value]),
+        [
+            ["grenades", 1, 0],
+            ["throwRange", 5, 0],
+            ["blastRadius", 2, 0],
+        ],
+    );
+    // every stat on request, each with a label and a meaning
+    const all = statBoard("weapon", now, null, true);
+    assert.equal(all.length, ALL_STATS.length);
+    assert.ok(all.every((r) => r.label && r.meaning));
+});
+
+test("an option that does not fit what the squad has left is refused with the amount", async () => {
+    const { budgetRefusal, optionLine, leftText } =
+        await import("../src/features/play/ranked/editor-model.ts");
+    const squad = defaultSquad(RATING, "3x3");
+    const budget = squadCost(squad);
+    // a squad with nothing left: every dearer option is refused, cheaper ones are not
+    const gear = gearSections(squad, 0, { rating: RATING, mode: "3x3", budget });
+    const options = gear.flatMap((s) => s.options).filter((o) => !o.locked);
+    for (const o of options) {
+        const refusal = budgetRefusal(o);
+        if (o.delta > 0 && !o.current) {
+            assert.equal(refusal, `Over the budget by ${cr(o.delta)}`);
+            assert.deepEqual(optionLine(o), { text: refusal, tone: "warn" });
+        } else assert.equal(refusal, null);
+    }
+    // no limit: nothing is refused
+    const free = gearSections(squad, 0, { rating: RATING, mode: "3x3", budget: null });
+    assert.ok(free.flatMap((s) => s.options).every((o) => budgetRefusal(o) === null));
+    // a locked option says why first
+    const low = gearSections(squad, 0, tierLimits(0, "3x3"));
+    const locked = low.flatMap((s) => s.options).find((o) => o.locked)!;
+    assert.deepEqual(optionLine(locked), { text: locked.locked, tone: "dim" });
+    assert.equal(leftText(25), "¤25");
+    assert.equal(leftText(-20), "¤20 over");
+    assert.equal(leftText(null), "No limit");
+});
+
+test("each item's line in the editor is true to the economy's numbers", async () => {
+    const { ITEM_LINES, statValues } = await import("../src/features/play/ranked/editor-model.ts");
+    for (const item of allItems()) assert.ok(ITEM_LINES[item.id], `a line for ${item.id}`);
+    const base: Loadout = { preset: "recruit", weapon: "rifle-1", armor: "armor-1", utility: null };
+    const stat = (slot: "weapon" | "armor", id: string) => statValues({ ...base, [slot]: id });
+    const rifles = ["rifle-1", "rifle-2", "rifle-3"].map((id) => stat("weapon", id));
+    const [r1, r2, r3] = rifles;
+    // basic: shortest reach, fewest crits
+    assert.ok(rifles.every((r) => r1.range.value <= r.range.value));
+    assert.ok(rifles.every((r) => r1.critChance.value <= r.critChance.value));
+    assert.ok(r1.range.value < r2.range.value && r1.critChance.value < r2.critChance.value);
+    // sharpshooter: steadier (higher low roll), more crits, longer reach than the basic rifle
+    assert.ok(r2.damage.value > r1.damage.value && r2.damage.text !== r1.damage.text);
+    // plasma: hits hardest, crits most
+    assert.ok(rifles.every((r) => r3.damage.value >= r.damage.value));
+    assert.ok(rifles.every((r) => r3.critChance.value >= r.critChance.value));
+    const [a1, a2, a3] = ["armor-1", "armor-2", "armor-3"].map((id) => stat("armor", id));
+    // light: least armor, the only one with dodge
+    assert.ok(a1.armor.value < a2.armor.value && a1.dodge.value > 0);
+    assert.equal(a2.dodge.value, 0);
+    assert.equal(a3.dodge.value, 0);
+    // medium: more armor, same speed
+    assert.equal(a2.mobility.value, a1.mobility.value);
+    // heavy: most armor and health, a tile slower
+    assert.ok(a3.armor.value > a2.armor.value && a3.hp.value > a2.hp.value);
+    assert.equal(a3.mobility.value, a1.mobility.value - 1);
+    // none costs nothing
+    const none = gearSections(defaultSquad(RATING, "3x3"), 0, tierLimits(RATING, "3x3"))
+        .find((s) => s.group === "utility")!
+        .options.find((o) => o.key === "utility:none")!;
+    assert.equal(none.price, 0);
+});

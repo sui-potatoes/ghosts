@@ -2,13 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * A guided run over the field (`<Encounter guide>`): one compact card with the
- * step's order, its counter and its commands, and the step's pointers — tiles
- * outlined on the ground and units bracketed, both projected each rendered
- * frame, and HUD controls outlined in place. Controls the step holds back are
- * dimmed. The card names the controls of the input in use and switches live;
- * a finger sees no key or button. It sits at the top, or above the command bar
- * when the top would cover what the step points at.
+ * A guided run over the field (`<Encounter guide>`): one card with the
+ * chapter as a checklist (`guide/quest.ts`): its title, one line about it, its
+ * tasks one per line (ticked, the one to do now marked, later ones quieter),
+ * the tasks done and the run's chapters; a chapter's closing card holds the
+ * way on. The card folds to one line, the task to do now (folded at first on
+ * a phone). The step's pointers: tiles outlined on the ground and units
+ * bracketed, both projected each rendered frame, and HUD controls outlined in
+ * place. Controls the step holds back are dimmed. The card names the controls
+ * of the input in use and switches live; a finger sees no key or button. It
+ * stands at the right of a wide screen, else at the top.
  *
  * This component only reads the session and feeds the guide snapshots; the
  * guide decides (`guide/run.ts`, `guide/director.ts`).
@@ -28,7 +31,7 @@ import { restage, select } from "../actions";
 import { coverRelation, groundAfter } from "../guide/cover";
 import { simPalette, SimulationConstructs, type SimRelation } from "../guide/sim-scene";
 import type { Guide } from "../guide/run";
-import { stageAt, stageStart } from "../guide/director";
+import { chapterMarks, newlyDone, questLog, type QuestTask } from "../guide/quest";
 import type { CameraTravel, GuideIntent, HudTarget, Pointer } from "../guide/types";
 import { CARD } from "../guide/basics/copy";
 import { Glyph, useInputMode, usePad } from "./Hud";
@@ -86,7 +89,7 @@ const FACE = new Set(["a", "b", "x", "y"]);
 const SHOULDER = new Set(["lb", "rb", "lt", "rt"]);
 
 /** A line of copy with its `{key:…}`, `{pad:…}` and `{cap:…}` tokens drawn as glyphs. */
-function Line({ text }: { text: string }) {
+function Line({ text, className = "guide-line" }: { text: string; className?: string }) {
   const parts: ReactNode[] = [];
   const pattern = /\{(key|pad|cap):([^}]+)\}/g;
   let last = 0;
@@ -108,7 +111,7 @@ function Line({ text }: { text: string }) {
   }
   if (last < text.length) parts.push(text.slice(last));
   return (
-    <p className="guide-line">
+    <p className={className}>
       {parts.map((part, i) => (
         <Fragment key={i}>{part}</Fragment>
       ))}
@@ -171,9 +174,10 @@ function pointersOf(guide: Guide): { pointers: Pointer[]; selectFirst: string | 
 
 /** How wide the card is when it stands at the right of a wide screen, in px (with its margin). */
 const SIDE_CARD = 416;
-/** The card's commands, left to right: each keeps its place whether or not the step offers it. */
-const SLOTS = ["skip", "lessons", "back", "primary"] as const;
-type Slot = (typeof SLOTS)[number];
+/** The card's commands: the fold in its header, then skip, the chapter list and the one to press next in its footer. */
+type Slot = "fold" | "skip" | "lessons" | "primary";
+/** A phone: the card opens folded to its one line, the room keeps the glass. */
+const narrow = () => typeof window !== "undefined" && window.innerWidth < 560;
 /** A screen wide enough for the card at the side, leaving the room most of it. */
 const sideCard = (w: number, h: number) => w >= 760 && w > h * 1.15;
 
@@ -217,6 +221,11 @@ export function GuideLayer({ guide }: { guide: Guide }) {
   const [beat, setBeat] = useState(0);
   /** What the last step's completion said ("Turned"), shown as the next card comes in. */
   const [ack, setAck] = useState<{ text: string; at: number } | null>(null);
+  /** The card folded to its one line: the task to do now. */
+  const [folded, setFolded] = useState(narrow);
+  /** Tasks ticked a moment ago: they flash once. */
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  const lastTasks = useRef<QuestTask[]>([]);
   const lastIndex = useRef(guide.state.index);
   const prepared = useRef<object | null>(null);
   const ready = s.state === "ready";
@@ -327,6 +336,21 @@ export function GuideLayer({ guide }: { guide: Guide }) {
     const timer = setTimeout(() => setAck(null), 2200);
     return () => clearTimeout(timer);
   }, [guide.state.index, guide]);
+
+  // The chapter as a checklist; a task ticked since the last look flashes once, with the interface's click.
+  const quest = questLog(guide.steps, guide.script.stages ?? [], guide.state, (step) => guide.script.copy[step.id]?.tasks.length ?? 1, guide.ticks());
+  const questKey = quest ? `${quest.id}:${quest.tasks.map((t) => t.state[0]).join("")}` : "";
+  useEffect(() => {
+    const tasks = quest?.tasks ?? [];
+    const ticked = newlyDone(lastTasks.current, tasks);
+    lastTasks.current = tasks;
+    if (!ticked.length) return;
+    audio.tone("click");
+    setFresh(new Set(ticked));
+    const timer = setTimeout(() => setFresh(new Set()), 1400);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questKey]);
 
   // The skip disarms itself.
   useEffect(() => {
@@ -781,53 +805,36 @@ export function GuideLayer({ guide }: { guide: Guide }) {
   /** The card's commands, in order: what a click, a tap, a key or the pad's card cursor presses. */
   type CardCommand = { id: string; slot: Slot; label: string; run: () => void; tone?: "primary" | "warn"; glyph?: ReactNode; title?: string };
   function cardCommands(): CardCommand[] {
-    const view = guide.steps[guide.state.view];
-    if (!view) return [];
-    const closing = view === guide.steps[guide.steps.length - 1];
-    const reading = guide.state.view < guide.state.index;
-    const out: CardCommand[] = [];
+    const step = guide.step;
+    if (!step) return [];
+    const closing = step === guide.steps[guide.steps.length - 1];
+    const out: CardCommand[] = [{ id: "fold", slot: "fold", label: folded ? CARD.unfold : CARD.fold, run: () => setFolded((f) => !f) }];
     const lessons = (): CardCommand => ({ id: "chapters", slot: "lessons", label: CARD.lessons, run: () => setMenu((m) => ({ ...m, list: !m.list, row: 0 })) });
-    // Each command has its own slot on the card, left to right: skip, lessons, back, then the one to press next.
     if (closing) {
       const exits = guide.host.exits ?? [];
       if (guide.script.stages?.length) out.push(lessons());
-      if (exits[1]) out.push({ id: "exit-1", slot: "back", label: exits[1].label, run: exits[1].run });
+      if (exits[1]) out.push({ id: "exit-1", slot: "skip", label: exits[1].label, run: exits[1].run });
       if (exits[0]) out.push({ id: "exit-0", slot: "primary", label: exits[0].label, run: exits[0].run, tone: "primary", glyph: <Glyph action="confirm" pad="a" /> });
       return out;
     }
     out.push({ id: "skip", slot: "skip", label: armed ? CARD.leaveNow : CARD.skip, title: armed ? CARD.leave : undefined, run: () => (armed ? guide.skip() : setArmed(true)), tone: armed ? "warn" : undefined });
     if (guide.script.stages?.length) out.push(lessons());
-    if (guide.state.view > 0)
-      out.push({
-        id: "back",
-        slot: "back",
-        label: CARD.back,
-        run: () => guide.back(),
-        glyph: input === "keys" ? <kbd className="hud-glyph" data-shape="key">⌫</kbd> : undefined,
-      });
-    if (reading) out.push({ id: "next", slot: "primary", label: guide.state.view + 1 === guide.state.index ? CARD.current : CARD.next, run: () => guide.forward() });
-    else if (view.confirm)
-      out.push({ id: "continue", slot: "primary", label: CARD.continue, run: () => guide.proceed(), tone: "primary", glyph: <Glyph action="confirm" pad="a" /> });
+    if (step.chapterEnd)
+      out.push({ id: "continue", slot: "primary", label: CARD.nextChapter, run: () => guide.proceed(), tone: "primary", glyph: <Glyph action="confirm" pad="a" /> });
     // A control lesson is never a wall: Next passes it however the player's hands are set up.
-    else if (view.passable) out.push({ id: "pass", slot: "primary", label: CARD.next, run: () => guide.proceed(), glyph: <Glyph action="confirm" pad="a" /> });
+    else if (step.passable || step.confirm) out.push({ id: "pass", slot: "primary", label: CARD.next, run: () => guide.proceed(), glyph: <Glyph action="confirm" pad="a" /> });
     return out;
   }
   const commandsRef = useRef<CardCommand[]>([]);
   const menuRef = useRef(menu);
   menuRef.current = menu;
 
-  // The card's own keys: the confirm key continues a step that only tells (or takes the closing card's way on), Backspace reads back.
+  // The card's own keys: the confirm key continues a step that only tells (or takes the closing card's way on).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (s.state !== "ready" || s.paused || s.dialogOpen || guide.state.left) return;
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest("input, select, textarea, [contenteditable]")) return;
-      if (e.key === "Backspace" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        audio.tone("click");
-        guide.back();
-        return;
-      }
       const step = guide.step;
       const closing = !!step && step === guide.steps[guide.steps.length - 1];
       if (combatActionOf(e, engineSettings().combatKeys()) === "confirm" && guide.state.view === guide.state.index && (step?.confirm || step?.passable || closing)) {
@@ -933,89 +940,93 @@ export function GuideLayer({ guide }: { guide: Guide }) {
   );
 
   if (!ready) return null;
-  const view = guide.steps[guide.state.view];
-  const copy = view && guide.script.copy[view.id];
-  const closing = !!view && view === guide.steps[guide.steps.length - 1];
-  const reading = guide.state.view < guide.state.index;
-  const total = guide.steps.length - 1;
-  const ticks = !reading ? guide.ticks() : null;
+  const step = guide.step;
+  const closing = !!step && step === guide.steps[guide.steps.length - 1];
   const commands = cardCommands();
   commandsRef.current = commands;
-  // The lesson on view and where in it the step is.
   const stages = guide.script.stages ?? [];
-  const viewStage = stageAt(guide.steps, guide.state.view);
-  const lessonIndex = stages.findIndex((x) => x.id === viewStage);
-  const first = stageStart(guide.steps, guide.state.view);
-  const lessonEnd = guide.steps.findIndex((x, i) => i > first && (x.stage || i === guide.steps.length - 1));
-  const stepOfLesson = guide.state.view - first + 1;
-  const lessonSteps = (lessonEnd < 0 ? guide.steps.length - 1 : lessonEnd) - first;
+  const chapter = quest ? stages[quest.number - 1] : undefined;
+  const marks = chapterMarks(stages, guide.host.done ?? [], quest);
   const press = (fn: () => void) => () => {
     audio.tone("click");
     fn();
   };
-  /** One step's text: the live one, or an unseen copy of it that only reserves room. */
-  const stepBody = (i: number, live: boolean) => {
-    const step = guide.steps[i];
-    const text = step && guide.script.copy[step.id];
-    if (!text) return null;
-    const stage = stageAt(guide.steps, i);
-    const last = i === guide.steps.length - 1;
+  /** A click leaves the focus where it was: the confirm key keeps meaning the field's confirm, never this button again. */
+  const keepFocus = (e: { preventDefault(): void }) => e.preventDefault();
+  const lineOf = (t: QuestTask) => guide.script.copy[guide.steps[t.step].id]?.tasks[t.line]?.[input] ?? "";
+  const noteOf = (t: QuestTask) => guide.script.copy[guide.steps[t.step].id]?.note;
+  const now = quest?.tasks.find((t) => t.state === "next");
+  const title = closing
+    ? CARD.finished
+    : quest?.complete && chapter
+      ? CARD.complete(chapter.title)
+      : (chapter?.title ?? s.game.scenario.briefing.title);
+  const commandButton = (command: CardCommand) => {
+    const i = commands.indexOf(command);
     return (
-      <div key={live ? "live" : step.id} className="guide-step" data-sizer={live ? undefined : true} aria-hidden={live ? undefined : true}>
-        <h2 className="guide-title">{text.title}</h2>
-        {text.lines[input].map((line, k) => (
-          <Line key={`${input}${k}`} text={line} />
-        ))}
-        {(live ? ticks : true) && text.ticks && (
-          <ul className="guide-ticks" aria-label={live ? "Progress" : undefined}>
-            {text.ticks.map((label, k) => (
-              <li key={label} data-done={(live && ticks?.[k]) || undefined}>
-                <i />
-                {label}
-              </li>
-            ))}
-          </ul>
-        )}
-        {!last && stage && guide.script.controls?.[stage] && (
-          <div className="guide-controls" aria-label={live ? "Controls" : undefined}>
-            {guide.script.controls[stage][input].map((line, k) => (
-              <Line key={`c${input}${k}`} text={line} />
-            ))}
-          </div>
-        )}
-      </div>
+      <button
+        key={command.id}
+        type="button"
+        className="hud-bar-cmd guide-slot"
+        data-slot={command.slot}
+        data-tone={command.tone === "primary" ? "primary" : undefined}
+        data-armed={command.tone === "warn" || undefined}
+        data-cursor={(menu.open && !menu.list && i === menu.index) || undefined}
+        title={command.title}
+        onMouseDown={keepFocus}
+        onClick={press(command.run)}
+      >
+        {command.glyph}
+        <span>{command.label}</span>
+      </button>
     );
   };
-  /** The lessons to jump to: the live list, or an unseen one that reserves its room. */
-  const lessonList = (live: boolean) =>
-    guide.script.stages ? (
-      <ol key={live ? "lessons" : "lessons-size"} className="guide-chapters" data-sizer={live ? undefined : true} aria-hidden={live ? undefined : true} aria-label={live ? CARD.lessons : undefined}>
-        {lessonsOf(guide).map((c, i) => (
-          <li key={c.id}>
-            <button
-              type="button"
-              className="hud-bar-cmd"
-              tabIndex={live ? undefined : -1}
-              data-cursor={(live && menu.open && i === menu.row) || undefined}
-              data-current={c.current || undefined}
-              onClick={
-                live
-                  ? press(() => {
-                      setMenu({ open: false, index: 0, list: false, row: 0 });
-                      guide.jumpTo(c.id);
-                    })
-                  : undefined
-              }
-            >
-              <span>
-                {i + 1}. {c.title}
-              </span>
-              {c.done && <small className="guide-tag">{CARD.done}</small>}
-            </button>
-          </li>
-        ))}
-      </ol>
-    ) : null;
+  const fold = commands.find((c) => c.slot === "fold");
+  const primary = commands.find((c) => c.slot === "primary");
+  /** The chapters to jump to, with what this device has done. */
+  const lessonList = guide.script.stages ? (
+    <ol className="guide-chapters" aria-label={CARD.lessons}>
+      {lessonsOf(guide).map((c, i) => (
+        <li key={c.id}>
+          <button
+            type="button"
+            className="hud-bar-cmd"
+            data-cursor={(menu.open && i === menu.row) || undefined}
+            data-current={c.current || undefined}
+            onMouseDown={keepFocus}
+            onClick={press(() => {
+              setMenu({ open: false, index: 0, list: false, row: 0 });
+              guide.jumpTo(c.id);
+            })}
+          >
+            <span>
+              {i + 1}. {c.title}
+            </span>
+            {c.done && <small className="guide-tag">{CARD.done}</small>}
+          </button>
+        </li>
+      ))}
+    </ol>
+  ) : null;
+  const status = nudge ? (
+    <p className="guide-nudge" key={guide.nudge?.at}>
+      <i className="hud-warn-mark" />
+      {nudge}
+    </p>
+  ) : selectFirst ? (
+    <p className="guide-line" data-tone="warn">
+      {CARD.selectFirst(selectFirst)}
+    </p>
+  ) : heldTarget ? (
+    <p className="guide-line" data-tone="warn">
+      {CARD.heldTarget(heldTarget)}
+    </p>
+  ) : ack ? (
+    <p className="guide-ack" key={ack.at}>
+      <i />
+      {ack.text}
+    </p>
+  ) : null;
   const padOn = input === "pad";
   const gridButton = engineSettings().padCombat().grid;
 
@@ -1025,95 +1036,110 @@ export function GuideLayer({ guide }: { guide: Guide }) {
       {beat > 0 && <div className="guide-scan" key={`scan${beat}`} aria-hidden="true" />}
       {glitch > 0 && <div className="guide-glitch" key={`glitch${glitch}`} aria-hidden="true" />}
       <div className="guide-relation" ref={relationLabel} hidden aria-hidden="true" />
-      {!hidden && copy && (
+      {!hidden && step && (
         <aside
           ref={card}
           className="guide-card"
           data-place={place.at}
           style={place.y === null ? undefined : { top: place.y }}
           data-closing={closing || undefined}
-          data-reading={reading || undefined}
+          data-complete={quest?.complete || undefined}
+          data-folded={folded || undefined}
           data-menu={menu.open || undefined}
-          aria-live="polite"
-          aria-label={copy.title}
+          aria-label={title}
         >
           <header className="guide-head">
             <small className="guide-eyebrow">
-              {lessonIndex >= 0 && !closing
-                ? CARD.lesson(lessonIndex + 1, stages.length, stages[lessonIndex].title)
-                : s.game.scenario.briefing.title}
-              {!closing && (
-                <b>
-                  {lessonIndex >= 0 ? stepOfLesson : guide.state.view + 1} / {lessonIndex >= 0 ? lessonSteps : total}
-                </b>
-              )}
+              {quest ? CARD.chapter(quest.number, quest.of) : s.game.scenario.briefing.issuer}
+              <span className="guide-marks" aria-hidden="true">
+                {marks.map((m, i) => (
+                  <i key={i} data-mark={m} />
+                ))}
+              </span>
             </small>
-            {reading && <small className="guide-tag">{CARD.earlier}</small>}
+            {quest && !closing && (
+              <small className="guide-count" aria-label={`${quest.done} of ${quest.tasks.length}`}>
+                {CARD.progress(quest.done, quest.tasks.length)}
+              </small>
+            )}
             {padOn && gridButton && (
               <span className="guide-pad-hint" data-open={menu.open || undefined}>
                 <Glyph pad={gridButton} />
                 <span>{menu.open ? CARD.close : CARD.commands}</span>
               </span>
             )}
-          </header>
-          <div className="guide-body">
-            {/* Every step's text laid under the live one, unseen: the card is as tall as the longest and never resizes. */}
-            {guide.steps.map((_, i) => stepBody(i, false))}
-            {lessonList(false)}
-            <div className="guide-live" data-hidden={menu.list || undefined}>
-              {stepBody(guide.state.view, true)}
-            </div>
-            {menu.list && lessonList(true)}
-          </div>
-          <div className="guide-status" aria-live="polite">
-            {nudge && !reading ? (
-              <p className="guide-nudge" key={guide.nudge?.at}>
-                <i className="hud-warn-mark" />
-                {nudge}
-              </p>
-            ) : selectFirst && !reading ? (
-              <p className="guide-line" data-tone="warn">{CARD.selectFirst(selectFirst)}</p>
-            ) : heldTarget && !reading ? (
-              <p className="guide-line" data-tone="warn">
-                {CARD.heldTarget(heldTarget)}
-              </p>
-            ) : ack && !reading ? (
-              <p className="guide-ack" key={ack.at}>
+            {fold && (
+              <button
+                type="button"
+                className="guide-fold"
+                aria-label={fold.label}
+                aria-expanded={!folded}
+                title={fold.label}
+                data-cursor={(menu.open && !menu.list && commands.indexOf(fold) === menu.index) || undefined}
+                onMouseDown={keepFocus}
+                onClick={press(fold.run)}
+              >
                 <i />
-                {ack.text}
-              </p>
-            ) : null}
-          </div>
-          <div className="guide-commands">
-            {SLOTS.map((slot) => {
-              const command = commands.find((c) => c.slot === slot);
-              if (!command) {
-                if (slot !== "back" && slot !== "primary") return <span key={slot} className="guide-slot" data-slot={slot} />;
-                return (
-                  <button key={slot} type="button" className="hud-bar-cmd guide-slot" data-slot={slot} disabled>
-                    <span>{slot === "back" ? CARD.back : CARD.next}</span>
-                  </button>
-                );
-              }
-              const i = commands.indexOf(command);
-              return (
-                <button
-                  key={slot}
-                  type="button"
-                  className="hud-bar-cmd guide-slot"
-                  data-slot={slot}
-                  data-tone={command.tone === "primary" ? "primary" : undefined}
-                  data-armed={command.tone === "warn" || undefined}
-                  data-cursor={(menu.open && !menu.list && i === menu.index) || undefined}
-                  title={command.title}
-                  onClick={press(command.run)}
-                >
-                  {command.glyph}
-                  <span>{command.label}</span>
-                </button>
-              );
-            })}
-          </div>
+              </button>
+            )}
+          </header>
+          {folded ? (
+            // Folded: one line, the task to do now (or the chapter's end and the way on).
+            <div className="guide-strip" aria-live="polite">
+              {now ? (
+                <div className="guide-task" data-state="next" data-fresh={fresh.has(now.key) || undefined}>
+                  <i className="guide-check" aria-hidden="true" />
+                  <Line text={lineOf(now)} className="guide-task-line" />
+                </div>
+              ) : (
+                <h2 className="guide-title">{title}</h2>
+              )}
+              {primary && commandButton(primary)}
+            </div>
+          ) : (
+            <>
+              <div className="guide-chapter">
+                <h2 className="guide-title">{title}</h2>
+                {closing
+                  ? CARD.finishedLines.map((line) => (
+                      <p key={line} className="guide-context">
+                        {line}
+                      </p>
+                    ))
+                  : chapter?.context && <p className="guide-context">{chapter.context}</p>}
+              </div>
+              {menu.list
+                ? lessonList
+                : quest && (
+                    <ol className="guide-tasks" aria-label={chapter?.title}>
+                      {quest.tasks.map((t) => {
+                        const note = t.state === "next" ? noteOf(t) : undefined;
+                        return (
+                          <li key={t.key} className="guide-task" data-state={t.state} data-fresh={fresh.has(t.key) || undefined}>
+                            <i className="guide-check" aria-hidden="true" />
+                            <div>
+                              <Line text={lineOf(t)} className="guide-task-line" />
+                              {note && <p className="guide-note">{note}</p>}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+              <div className="guide-status" aria-live="polite">
+                {status}
+              </div>
+              <div className="guide-commands">
+                {commands.filter((c) => c.slot === "skip" || c.slot === "lessons").map(commandButton)}
+                {primary && commandButton(primary)}
+              </div>
+            </>
+          )}
+          {folded && status && (
+            <div className="guide-status" aria-live="polite">
+              {status}
+            </div>
+          )}
         </aside>
       )}
     </div>

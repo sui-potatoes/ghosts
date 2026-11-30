@@ -22,11 +22,12 @@ import { completedChapters, saveChapters } from "./basics-progress";
 
 /**
  * `/demo-basics`: Basics, the first training. One continuous guided run
- * through a simulation room that rebuilds itself for each lesson
- * (`basicsTraining`): one order at a time, each waiting until it is carried
- * out, a fixed squad, fully local. `?lesson=` opens on a lesson; the card's
- * lesson list jumps between them. Lessons completed are remembered on the
- * device; the training list marks Basics done once the run is finished.
+ * through a simulation room that rebuilds itself for each chapter
+ * (`basicsTraining`): the card is the chapter's checklist, each task ticking
+ * as it is carried out, a fixed squad, fully local. `?lesson=` opens on a
+ * chapter; the card's chapter list jumps between them. Chapters completed are
+ * remembered on the device (`onStage` fires on a chapter's closing card); the
+ * training list marks Basics done once the run is finished.
  * Skip and the pause menu's Quit go back to that list; Restart restarts the
  * lesson in play. The guide's closing card is the end: no debrief.
  */

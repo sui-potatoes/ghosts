@@ -23,7 +23,7 @@ import { coverRelation, groundAfter } from "./cover.ts";
 import { stageLevel, type StageId } from "./basics/level.ts";
 import { basicsSquad, stageScenario } from "./basics/scenario.ts";
 import { basicsScript, BISHOP, GHOST, STAGES, STEP_SPECS, T1, T2, T3, TILES, VEX } from "./basics/script.ts";
-import { STAGE_CONTROLS, STEPS } from "./basics/copy.ts";
+import { STAGE_CONTEXT, STEPS } from "./basics/copy.ts";
 import type { GuideIntent } from "./types.ts";
 
 /** The field the way the session holds it, switching stages when the guide asks. */
@@ -88,11 +88,17 @@ function field(from: StageId = "contact") {
     if (step.confirm || step.passable) return;
     const canEnd = guide.allows({ type: "end-turn" });
     const actor = step.unit ? game.unit(step.unit) : undefined;
-    assert.ok(canEnd || !actor || actor.ap > 0 || step.id === "turn" || step.id === "zoom" || step.id === "pan" || step.id === "select" || step.id === "switch",
+    assert.ok(canEnd || !actor || actor.ap > 0 || step.id === "select" || step.id === "switch",
       `dead end at ${step.id}: ${actor?.name} has no AP and the turn may not end`);
   };
+  /** A chapter's closing card: continue to the next chapter. */
+  const next = () => {
+    assert.ok(guide.step?.chapterEnd, `a chapter's closing card at ${guide.step?.id}`);
+    guide.proceed();
+    look();
+  };
   look();
-  return { get game() { return game; }, guide, view, camera, look, ask, order, endTurn, select, aim, u, alive, stages, step: () => guide.step?.id, completed: () => completed };
+  return { get game() { return game; }, guide, view, camera, look, ask, order, endTurn, select, aim, u, alive, next, stages, step: () => guide.step?.id, completed: () => completed };
 }
 
 function intentOf(c: Command): GuideIntent {
@@ -120,39 +126,44 @@ test("every stage is a playable editor level, and the first survives the editor'
   for (const s of STAGES) assert.equal(stageScenario(s.id).map.id, "level:basics", "one plan id: the scenery stays");
 });
 
-test("every step has words for every input; touch draws no glyph, a pad line no key", () => {
-  const check = (where: string, lines: { keys: string[]; pad: string[]; touch: string[] }) => {
-    for (const l of [...lines.keys, ...lines.pad, ...lines.touch]) {
-      assert.ok(!/[.!]$/.test(l), `${where}: no trailing full stop or exclamation: ${l}`);
-      assert.ok(!/tutorial|preview|demo|wallet|chain|testnet|smoke/i.test(l), `${where}: no meta talk: ${l}`);
-    }
-    for (const l of lines.touch) assert.ok(!/\{(key|pad|cap):/.test(l), `${where}: touch draws no glyph`);
-    for (const l of lines.pad) assert.ok(!/\{(key|cap):/.test(l), `${where}: pad glyphs only`);
-    for (const l of lines.keys) assert.ok(!/\{pad:/.test(l), `${where}: key caps only`);
+test("every task has one line for every input; touch draws no glyph, a pad line no key", () => {
+  const check = (where: string, line: string) => {
+    assert.ok(!/[.!]$/.test(line), `${where}: no trailing full stop or exclamation: ${line}`);
+    assert.ok(!/tutorial|preview|demo|wallet|chain|testnet|smoke/i.test(line), `${where}: no meta talk: ${line}`);
+    assert.ok(line.length <= 90, `${where}: one short line: ${line}`);
   };
   for (const spec of STEP_SPECS) {
     const copy = STEPS[spec.id];
     assert.ok(copy, `copy for ${spec.id}`);
-    for (const lines of [copy.lines.keys, copy.lines.pad, copy.lines.touch]) assert.ok(lines.length >= 1 && lines.length <= 2, spec.id);
-    check(spec.id, copy.lines);
-    if (spec.id !== "done" && spec.id !== "win") assert.ok(copy.ack, `${spec.id} says it registered`);
+    const closing = spec.chapterEnd || spec.id === "done";
+    assert.equal(copy.tasks.length, closing ? 0 : spec.ticks ? 3 : 1, `${spec.id}: one task line, one per tick`);
+    for (const task of copy.tasks) {
+      for (const line of [task.keys, task.pad, task.touch]) check(spec.id, line);
+      assert.ok(!/\{(key|pad|cap):/.test(task.touch), `${spec.id}: touch draws no glyph`);
+      assert.ok(!/\{(key|cap):/.test(task.pad), `${spec.id}: pad glyphs only`);
+      assert.ok(!/\{pad:/.test(task.keys), `${spec.id}: key caps only`);
+      assert.match(task.keys, /^[^:]+: /, `${spec.id}: the action, then the control`);
+    }
+    if (copy.note) check(`${spec.id} note`, copy.note);
+    if (!closing && spec.id !== "win") assert.ok(copy.ack, `${spec.id} says it registered`);
   }
-  for (const s of STAGES) check(`controls ${s.id}`, STAGE_CONTROLS[s.id]);
+  for (const s of STAGES) check(`context ${s.id}`, STAGE_CONTEXT[s.id]);
   assert.equal(new Set(STEP_SPECS.map((s) => s.id)).size, STEP_SPECS.length, "step ids are unique");
 });
 
 test("the whole run, one field after another: every lesson lands as its words say, never a dead end", async () => {
   const f = field();
-  // 1. Contact: three camera controls, each confirmed by itself.
-  assert.equal(f.step(), "turn");
+  // 1. Contact: three camera controls, each ticked by itself, in any order.
+  assert.equal(f.step(), "look");
   assert.ok(!f.ask({ type: "select", unit: VEX }));
-  f.camera.turned = 0.5;
+  f.camera.panned = 0.6;
   f.look();
-  assert.equal(f.step(), "zoom");
-  f.camera.zoomed = 0.3;
+  assert.deepEqual(f.guide.ticks(), [false, false, true], "pan first: only pan ticks");
+  f.camera.turned = 0.13;
   f.look();
-  assert.equal(f.step(), "pan");
-  f.camera.panned = 2;
+  assert.deepEqual(f.guide.ticks(), [true, false, true]);
+  assert.equal(f.step(), "look");
+  f.camera.zoomed = 0.05;
   f.look();
   f.select(VEX);
   assert.ok(!f.ask({ type: "select", unit: GHOST }), "GHOST waits outside the room");
@@ -164,9 +175,14 @@ test("the whole run, one field after another: every lesson lands as its words sa
   assert.equal(f.step(), "end-turn");
   f.alive();
   await f.endTurn();
+  // The chapter's closing card: Contact is done on the device at once; the room waits for Next chapter.
+  assert.equal(f.step(), "contact-done");
+  assert.deepEqual(f.stages, ["contact"]);
+  assert.equal(f.game.scenario.id, "basics-contact");
+  f.next();
   // 2. Cover: the room rebuilt; exposed, hit; in cover, missed; flank and drop.
   assert.equal(f.game.scenario.id, "basics-cover");
-  assert.deepEqual(f.stages, ["contact"]);
+  assert.deepEqual(f.stages, ["contact"], "moving on reports nothing twice");
   assert.equal(f.step(), "wrong");
   f.select(VEX);
   await f.order({ type: "move", unit: VEX, to: TILES.cover.wrong });
@@ -186,6 +202,8 @@ test("the whole run, one field after another: every lesson lands as its words sa
   assert.equal(f.game.chance(f.u(VEX), f.u(T1)), 75, "from the flank its crate does not count");
   const [drop] = await f.order({ type: "fire", unit: VEX, target: T1 });
   assert.ok(drop.type === "shot" && drop.killed);
+  assert.equal(f.step(), "cover-done");
+  f.next();
   // 3. Grenade: reload, blow the box open, their shot misses, finish it.
   assert.equal(f.game.scenario.id, "basics-grenade");
   assert.equal(f.u(VEX).ammo, 0);
@@ -205,6 +223,8 @@ test("the whole run, one field after another: every lesson lands as its words sa
   f.aim(T1);
   assert.equal(f.game.chance(f.u(VEX), f.u(T1)), 55, "in the open: 55");
   await f.order({ type: "fire", unit: VEX, target: T1 });
+  assert.equal(f.step(), "grenade-done");
+  f.next();
   // 4. Squad: switch, flash the flanker, frag the pair, two shots, the flanker misses, finish.
   assert.equal(f.game.scenario.id, "basics-squad");
   assert.deepEqual(f.stages, ["contact", "cover", "grenade"]);
@@ -244,16 +264,14 @@ test("a restart of the field goes back to the start of its lesson; a lesson can 
   assert.equal(f.step(), "reload");
   assert.equal(f.game.scenario.id, "basics-grenade");
   const g = field();
-  for (const key of ["turned", "zoomed", "panned"] as const) {
-    g.camera[key] = 5;
-    g.look();
-  }
+  for (const key of ["turned", "zoomed", "panned"] as const) g.camera[key] = 5;
+  g.look();
   assert.equal(g.step(), "select");
   // The pause menu's restart: a new encounter the guide did not ask for.
   const scenario = stageScenario("contact");
   const fresh = new Encounter(scenario);
   g.guide.update(snapshotOf(fresh, g.view, g.camera, g.guide.gameNumber(fresh)));
-  assert.equal(g.step(), "turn", "back to the lesson's first step");
+  assert.equal(g.step(), "look", "back to the lesson's first step");
   g.guide.jumpTo("squad");
   assert.equal(g.guide.wantsStage(), "squad", "a jump asks the field to follow");
 });
@@ -266,12 +284,10 @@ test("never stuck: a step that teaches a view or a control passes with Next; eve
     if (!step.confirm && !step.passable && !step.done) continue;
     if (orders.has(step.id)) assert.ok(step.done, `${step.id}: completes by selecting`);
   }
-  // Nothing touched on the camera: Next takes each camera lesson in turn.
+  // Nothing touched on the camera: Next passes the camera tasks at once.
   const f = field();
-  for (const id of ["turn", "zoom", "pan"]) {
-    assert.equal(f.step(), id);
-    f.guide.proceed();
-    f.look();
-  }
-  assert.equal(f.step(), "select", "past the camera lessons by Next alone");
+  assert.equal(f.step(), "look");
+  f.guide.proceed();
+  f.look();
+  assert.equal(f.step(), "select", "past the camera tasks by Next alone");
 });

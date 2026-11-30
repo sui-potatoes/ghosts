@@ -55,7 +55,7 @@ export default function WatchList() {
     const leave = useGoUp();
     const nav = usePlayNav("spectate");
     return (
-        <FocusRoot back={{ action: "back", label: "Menu", run: leave }} onSection={nav.onSection}>
+        <FocusRoot back={{ action: "back", label: "Menu", run: leave }} onTab={nav.onTab}>
             <Screen leave={leave} nav={nav} />
         </FocusRoot>
     );
@@ -69,7 +69,7 @@ function Screen({ leave, nav }: { leave: () => void; nav: PlayNav }) {
         <ScreenFrame
             location={nav.location}
             onLocation={leave}
-            siblings={nav.siblings}
+            tabs={nav.tabs}
             status={
                 live.data ? (
                     <StatusChip

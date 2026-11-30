@@ -42,8 +42,9 @@ export function List({ label, children }: ListProps) {
         const r = focused.getBoundingClientRect();
         const scale = v.height / list.clientHeight || 1;
         const item = { top: (r.top - v.top) / scale + list.scrollTop, height: r.height / scale };
-        // Keys keep the next row in sight; a pointer only nudges a clipped row in.
-        const margin = store.pointer ? 0 : item.height;
+        // Keys keep the next row in sight; a pointer only nudges a clipped row
+        // in, clear of the edge fade (0.75 of a row at most, see gui.css).
+        const margin = store.pointer ? item.height * 0.75 : item.height;
         const top = followScroll(read(list), item, margin);
         if (top !== list.scrollTop) list.scrollTop = top;
     }, [focused, store.pointer, store.version]);

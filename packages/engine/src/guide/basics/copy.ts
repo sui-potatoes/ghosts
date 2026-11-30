@@ -4,10 +4,12 @@
 /**
  * Every word Basics says, in one place: edit wording here and nowhere else.
  *
- * Each step has a title, up to two short lines for each input (`keys`: a
- * keyboard and mouse; `pad`: a controller; `touch`: a finger, never a key or a
- * button glyph) and an `ack`, said as the next step comes in so the player
- * knows the last one registered. Each stage has a short controls reminder.
+ * The card is a checklist: each stage has a title and one line of context,
+ * each step one task line per input (`keys`: a keyboard and mouse; `pad`: a
+ * controller; `touch`: a finger, never a key or a button glyph), the camera
+ * step one per move. A task line is the action, a colon, and the control that
+ * does it. A `note` (one short line, the number or rule behind the task) shows
+ * while the task is the one to do, and an `ack` for a moment once it is done.
  * Controls in a line are tokens the card draws as the player's own binding,
  * switching live with the input in use:
  *
@@ -22,7 +24,7 @@
  * exclamation marks, every number with what it counts.
  */
 import type { Briefing, Contract, Scenario } from "../../scenario.ts";
-import type { Lines, StepCopy } from "../types.ts";
+import type { StepCopy } from "../types.ts";
 
 /** The briefing the pause menu opens, the location and the field's objective lines. */
 export const BRIEFING: {
@@ -38,7 +40,7 @@ export const BRIEFING: {
     setting: "Tactical simulation. One room, rebuilt for every lesson.",
     contract: [
       "The simulation outlines what every piece does. The glowing line on the floor marks the side a piece protects. White is a wall: it stops movement, sight and fire. Cyan is high cover, dim cyan low cover. Everything but the walls breaks under a grenade.",
-      "Orders arrive one at a time on the card. Each one waits until it is carried out.",
+      "Each chapter's tasks are listed on the card. Each one ticks when it is carried out.",
     ],
     rules:
       "Two action points per operator each turn. A move costs one, a shot spends what is left. Low cover takes 25 off the hit chance of a shot it faces, high cover and walls 50.",
@@ -66,297 +68,325 @@ export const STAGE_TITLES: Record<string, string> = {
   squad: "Squad",
 };
 
-/** The 2 to 4 inputs each stage needs, always on the card. */
-export const STAGE_CONTROLS: Record<string, Lines> = {
-  contact: {
-    keys: ["Drag or {key:rotate-left} {key:rotate-right} turn · Scroll zooms · {cap:W} {cap:A} {cap:S} {cap:D} pan", "{key:fire} aims · {key:confirm} fires or ends the turn"],
-    pad: ["{pad:rs} turns · {pad:ls} pans · {pad:lt} {pad:rt} zoom", "{pad:fire} aims · {pad:a} fires · {pad:wheel} has End turn"],
-    touch: ["Drag turns · Pinch zooms · Two fingers pan", "Fire weapon aims, Fire shoots, End turn ends it"],
-  },
-  cover: {
-    keys: ["Click a tile to move · {key:fire} aims · {key:confirm} fires", "{key:confirm} ends the turn · {key:cancel} cancels"],
-    pad: ["{pad:dpad} picks a tile · {pad:a} moves · {pad:fire} aims", "{pad:wheel} has End turn · {pad:b} cancels"],
-    touch: ["Tap a tile to move · Fire weapon aims", "End turn ends it · Cancel backs out"],
-  },
-  grenade: {
-    keys: ["{key:reload} reloads · {key:grenade} arms the grenade", "Click to aim the landing · {key:confirm} throws"],
-    pad: ["{pad:reload} reloads · {pad:grenade} arms the grenade", "{pad:dpad} aims the landing · {pad:a} throws"],
-    touch: ["Reload · Grenade arms it", "Tap to aim the landing, Throw throws"],
-  },
-  squad: {
-    keys: ["{key:next-operator} or {cap:1} {cap:2} {cap:3} picks an operator", "{key:flashbang} flashbang · {key:grenade} grenade · {key:fire} aims"],
-    pad: ["{pad:next-operator} picks an operator", "{pad:grenade} throws what they carry · {pad:fire} aims"],
-    touch: ["Tap an operator in the squad list", "Their orders are in the bar"],
-  },
+/** One short line about each stage, under its title on the card. */
+export const STAGE_CONTEXT: Record<string, string> = {
+  contact: "VEX behind a barrier, one target in the open",
+  cover: "Cover only counts on the side it faces",
+  grenade: "A target boxed in by crates, VEX on an empty magazine",
+  squad: "Three operators, 2 AP each. Two targets and a flanker",
 };
 
-/** The same lines for every input. */
-const all = (...lines: string[]) => ({ keys: lines, pad: lines, touch: lines });
-
-/** The steps' words, by step id (`script.ts` gives the order, the pointers and what completes each). */
+/**
+ * The steps' words, by step id (`script.ts` gives the order, the pointers and
+ * what completes each): one task line per input (a step with ticks has one
+ * per tick), an optional note shown while the task is the one to do.
+ */
 export const STEPS: Record<string, StepCopy> = {
   // 1. Contact
-  turn: {
-    title: "Turn the view",
-    lines: {
-      keys: ["Drag on the field, or press {key:rotate-left} or {key:rotate-right}", "VEX is behind a barrier. The target stands in the open"],
-      pad: ["Push {pad:rs} left or right", "VEX is behind a barrier. The target stands in the open"],
-      touch: ["Drag one finger across the field", "VEX is behind a barrier. The target stands in the open"],
-    },
-    ack: "Turned",
-    nudge: "Turn the view first",
-  },
-  zoom: {
-    title: "Zoom",
-    lines: {
-      keys: ["Scroll the mouse wheel, or two fingers on a trackpad", "Next if you'd rather move on"],
-      pad: ["Hold {pad:lt} or {pad:rt}"],
-      touch: ["Pinch with two fingers"],
-    },
-    ack: "Zoomed",
-    nudge: "Zoom first",
-  },
-  pan: {
-    title: "Pan",
-    lines: {
-      keys: ["Press {cap:W} {cap:A} {cap:S} {cap:D} or the arrow keys", "Right-drag on a mouse works too. Next if you'd rather move on"],
-      pad: ["Push {pad:ls}"],
-      touch: ["Drag two fingers across the field"],
-    },
-    ack: "Panned. The view comes back to the room on every order",
-    nudge: "Pan first",
+  look: {
+    tasks: [
+      {
+        keys: "Turn the view: drag the field, or {key:rotate-left} {key:rotate-right}",
+        pad: "Turn the view: push {pad:rs} sideways",
+        touch: "Turn the view: drag one finger",
+      },
+      {
+        keys: "Zoom: scroll, or pinch on a trackpad",
+        pad: "Zoom: hold {pad:lt} or {pad:rt}",
+        touch: "Zoom: pinch",
+      },
+      {
+        keys: "Pan: {cap:W} {cap:A} {cap:S} {cap:D} or the arrow keys",
+        pad: "Pan: push {pad:ls}",
+        touch: "Pan: drag two fingers",
+      },
+    ],
+    note: "Any order. The view comes back to the room on every order",
+    ack: "View controls done",
+    nudge: "Move the view first, or press Next",
   },
   select: {
-    title: "Select VEX",
-    lines: {
-      keys: ["Click VEX, or press {cap:1}"],
-      pad: ["Press {pad:next-operator}"],
-      touch: ["Tap VEX, or VEX's portrait in the squad list"],
-    },
+    tasks: [
+      {
+        keys: "Select VEX: click VEX, or {cap:1}",
+        pad: "Select VEX: {pad:next-operator}",
+        touch: "Select VEX: tap VEX",
+      },
+    ],
     ack: "VEX selected",
     nudge: "Select VEX",
   },
   fire: {
-    title: "Fire",
-    lines: {
-      keys: ["Press {key:fire} to aim at the target, then {key:confirm} to fire", "The large number is the hit chance: 65% at range 4"],
-      pad: ["Press {pad:fire} to aim at the target, then {pad:a} to fire", "The large number is the hit chance: 65% at range 4"],
-      touch: ["Tap Fire weapon to aim at the target, then Fire", "The large number is the hit chance: 65% at range 4"],
-    },
+    tasks: [
+      {
+        keys: "Fire at the target: {key:fire} aims, {key:confirm} fires",
+        pad: "Fire at the target: {pad:fire} aims, {pad:a} fires",
+        touch: "Fire at the target: Fire weapon, then Fire",
+      },
+    ],
+    note: "The large number is the hit chance: 65% at range 4",
     ack: "Target down",
     nudge: "Fire at the target",
   },
   "end-turn": {
-    title: "End the turn",
-    lines: {
-      keys: ["A shot spends all of VEX's action points (AP). Press {key:confirm} to end the turn", "Each operator gets 2 AP a turn"],
-      pad: ["A shot spends all of VEX's action points (AP). Press {pad:wheel}, pick End turn, press {pad:a}", "Each operator gets 2 AP a turn"],
-      touch: ["A shot spends all of VEX's action points (AP). Tap End turn", "Each operator gets 2 AP a turn"],
-    },
-    ack: "Turn over. The room rebuilds",
+    tasks: [
+      {
+        keys: "End the turn: {key:confirm}",
+        pad: "End the turn: {pad:wheel}, End turn, {pad:a}",
+        touch: "End the turn: tap End turn",
+      },
+    ],
+    note: "A shot spends all action points (AP). Each operator gets 2 AP a turn",
+    ack: "Turn over",
     nudge: "End the turn",
+  },
+  "contact-done": {
+    tasks: [],
+    nudge: "Contact is complete: continue to the next chapter",
   },
   // 2. Cover
   wrong: {
-    title: "Exposed",
-    lines: {
-      keys: ["Point at the marked tile to see the route, then click it. A move costs 1 AP", "The red line is the shooter's hit chance on VEX"],
-      pad: ["Press {pad:dpad} to put the cursor on the marked tile, then {pad:a}. A move costs 1 AP", "The red line is the shooter's hit chance on VEX"],
-      touch: ["Tap the marked tile. A move costs 1 AP", "The red line is the shooter's hit chance on VEX"],
-    },
+    tasks: [
+      {
+        keys: "Move VEX to the marked tile: click it",
+        pad: "Move VEX to the marked tile: {pad:dpad}, then {pad:a}",
+        touch: "Move VEX to the marked tile: tap it",
+      },
+    ],
+    note: "A move costs 1 AP. The red line is the shooter's hit chance on VEX",
     ack: "Moved. The crate is behind VEX: flanked",
     nudge: "Move VEX to the marked tile",
   },
   hit: {
-    title: "Their turn",
-    lines: {
-      keys: ["Nothing stands between them. Press {key:confirm} to end the turn and see", "Armour takes 1 off every hit"],
-      pad: ["Nothing stands between them. Press {pad:wheel}, pick End turn, press {pad:a}", "Armour takes 1 off every hit"],
-      touch: ["Nothing stands between them. Tap End turn and see", "Armour takes 1 off every hit"],
-    },
+    tasks: [
+      {
+        keys: "End the turn and take their shot: {key:confirm}",
+        pad: "End the turn and take their shot: {pad:wheel}, End turn, {pad:a}",
+        touch: "End the turn and take their shot: tap End turn",
+      },
+    ],
+    note: "Nothing stands between them. Armour takes 1 off every hit",
     ack: "Hit: exposed",
     nudge: "End the turn",
   },
   right: {
-    title: "Vault into cover",
-    lines: {
-      keys: ["Click the marked tile past the crate: VEX vaults it", "Now the crate is between them: 25 off the shooter's chance"],
-      pad: ["{pad:dpad} to the marked tile past the crate, then {pad:a}: VEX vaults it", "Now the crate is between them: 25 off the shooter's chance"],
-      touch: ["Tap the marked tile past the crate: VEX vaults it", "Now the crate is between them: 25 off the shooter's chance"],
-    },
+    tasks: [
+      {
+        keys: "Vault the crate to the marked tile: click it",
+        pad: "Vault the crate to the marked tile: {pad:dpad}, then {pad:a}",
+        touch: "Vault the crate to the marked tile: tap it",
+      },
+    ],
+    note: "With the crate between them: 25 off the shooter's chance",
     ack: "In cover",
     nudge: "Move VEX to the marked tile",
   },
   miss: {
-    title: "Their turn",
-    lines: {
-      keys: ["Press {key:confirm} to end the turn. Cover only counts on the side it faces"],
-      pad: ["Press {pad:wheel}, pick End turn, press {pad:a}. Cover only counts on the side it faces"],
-      touch: ["Tap End turn. Cover only counts on the side it faces"],
-    },
+    tasks: [
+      {
+        keys: "End the turn and watch it miss: {key:confirm}",
+        pad: "End the turn and watch it miss: {pad:wheel}, End turn, {pad:a}",
+        touch: "End the turn and watch it miss: tap End turn",
+      },
+    ],
     ack: "Missed: the crate took it",
     nudge: "End the turn",
   },
   flank: {
-    title: "Flank",
-    lines: {
-      keys: ["The shooter hides behind its own crate. Move VEX to the marked tile, beside it", "From the side, its crate does not count"],
-      pad: ["The shooter hides behind its own crate. {pad:dpad} to the marked tile, then {pad:a}", "From the side, its crate does not count"],
-      touch: ["The shooter hides behind its own crate. Tap the marked tile, beside it", "From the side, its crate does not count"],
-    },
+    tasks: [
+      {
+        keys: "Flank the shooter: click the marked tile beside it",
+        pad: "Flank the shooter: {pad:dpad} to the marked tile, {pad:a}",
+        touch: "Flank the shooter: tap the marked tile beside it",
+      },
+    ],
+    note: "From the side, its crate does not count",
     ack: "Flanked it",
     nudge: "Move VEX to the marked tile",
   },
   drop: {
-    title: "Drop it",
-    lines: {
-      keys: ["Press {key:fire}, then {key:confirm}. No cover off: 75%"],
-      pad: ["Press {pad:fire}, then {pad:a}. No cover off: 75%"],
-      touch: ["Tap Fire weapon, then Fire. No cover off: 75%"],
-    },
-    ack: "Down. The room rebuilds",
+    tasks: [
+      {
+        keys: "Drop it: {key:fire}, then {key:confirm}",
+        pad: "Drop it: {pad:fire}, then {pad:a}",
+        touch: "Drop it: Fire weapon, then Fire",
+      },
+    ],
+    note: "No cover off: 75%",
+    ack: "Down",
     nudge: "Fire at the shooter",
+  },
+  "cover-done": {
+    tasks: [],
+    nudge: "Cover is complete: continue to the next chapter",
   },
   // 3. Grenade
   reload: {
-    title: "Reload",
-    lines: {
-      keys: ["VEX's magazine is empty. Press {key:reload} or click Reload", "It refills all 3 rounds for 1 AP"],
-      pad: ["VEX's magazine is empty. Press {pad:reload}", "It refills all 3 rounds for 1 AP"],
-      touch: ["VEX's magazine is empty. Tap Reload", "It refills all 3 rounds for 1 AP"],
-    },
+    tasks: [
+      {
+        keys: "Reload: {key:reload}",
+        pad: "Reload: {pad:reload}",
+        touch: "Reload: tap Reload",
+      },
+    ],
+    note: "It refills all 3 rounds for 1 AP",
     ack: "Reloaded",
     nudge: "Reload",
   },
   frag: {
-    title: "Grenade",
-    lines: {
-      keys: ["Crates cover the target on every side. Press {key:grenade}, click the marked tile, then {key:confirm}", "The lit tiles take 4 damage and lose their cover"],
-      pad: ["Crates cover the target on every side. Press {pad:grenade}, {pad:dpad} to the marked tile, then {pad:a}", "The lit tiles take 4 damage and lose their cover"],
-      touch: ["Crates cover the target on every side. Tap Grenade, the marked tile, then Throw", "The lit tiles take 4 damage and lose their cover"],
-    },
+    tasks: [
+      {
+        keys: "Grenade the marked tile: {key:grenade}, click it, {key:confirm}",
+        pad: "Grenade the marked tile: {pad:grenade}, {pad:dpad}, {pad:a}",
+        touch: "Grenade the marked tile: Grenade, tap it, Throw",
+      },
+    ],
+    note: "The lit tiles take 4 damage and lose their cover",
     ack: "Cover gone",
     nudge: "Throw at the marked tile",
   },
   "their-shot": {
-    title: "Their turn",
-    lines: {
-      keys: ["The grenade cost 1 AP and VEX has none left. Press {key:confirm} to end the turn"],
-      pad: ["The grenade cost 1 AP and VEX has none left. Press {pad:wheel}, pick End turn, {pad:a}"],
-      touch: ["The grenade cost 1 AP and VEX has none left. Tap End turn"],
-    },
+    tasks: [
+      {
+        keys: "End the turn: {key:confirm}",
+        pad: "End the turn: {pad:wheel}, End turn, {pad:a}",
+        touch: "End the turn: tap End turn",
+      },
+    ],
+    note: "The grenade cost 1 AP: VEX has none left. VEX's crate holds",
     ack: "Missed: VEX's crate held",
     nudge: "End the turn",
   },
   finish: {
-    title: "Finish it",
-    lines: {
-      keys: ["The target is in the open now. Press {key:fire}, then {key:confirm}"],
-      pad: ["The target is in the open now. Press {pad:fire}, then {pad:a}"],
-      touch: ["The target is in the open now. Tap Fire weapon, then Fire"],
-    },
-    ack: "Down. Your squad joins",
+    tasks: [
+      {
+        keys: "Finish it in the open: {key:fire}, then {key:confirm}",
+        pad: "Finish it in the open: {pad:fire}, then {pad:a}",
+        touch: "Finish it in the open: Fire weapon, then Fire",
+      },
+    ],
+    ack: "Down",
     nudge: "Fire at the target",
+  },
+  "grenade-done": {
+    tasks: [],
+    nudge: "Grenade is complete: continue to the next chapter",
   },
   // 4. Squad
   switch: {
-    title: "Your squad",
-    lines: {
-      keys: ["Press {key:next-operator} to step to GHOST, or {cap:2}", "Each operator has 2 AP of their own"],
-      pad: ["Press {pad:next-operator} until GHOST is selected", "Each operator has 2 AP of their own"],
-      touch: ["Tap GHOST in the squad list", "Each operator has 2 AP of their own"],
-    },
+    tasks: [
+      {
+        keys: "Select GHOST: {key:next-operator} or {cap:2}",
+        pad: "Select GHOST: {pad:next-operator}",
+        touch: "Select GHOST: tap GHOST in the squad list",
+      },
+    ],
+    note: "Each operator has 2 AP of their own",
     ack: "GHOST selected",
     nudge: "Select GHOST",
   },
   flash: {
-    title: "Flashbang",
-    lines: {
-      keys: ["Daze the flanker. Press {key:flashbang}, click the marked tile, then {key:confirm}", "Dazed: aim and dodge 0 for 2 turns. No damage"],
-      pad: ["Daze the flanker. Press {pad:grenade}, {pad:dpad} to the marked tile, then {pad:a}", "Dazed: aim and dodge 0 for 2 turns. No damage"],
-      touch: ["Daze the flanker. Tap Throw flashbang, the marked tile, then Throw", "Dazed: aim and dodge 0 for 2 turns. No damage"],
-    },
+    tasks: [
+      {
+        keys: "Daze the flanker: {key:flashbang}, click the marked tile, {key:confirm}",
+        pad: "Daze the flanker: {pad:grenade}, {pad:dpad} to the marked tile, {pad:a}",
+        touch: "Daze the flanker: Throw flashbang, tap the marked tile, Throw",
+      },
+    ],
+    note: "Dazed: aim and dodge 0 for 2 turns. No damage",
     ack: "Flanker dazed",
     nudge: "Throw at the marked tile",
   },
   pair: {
-    title: "Soften them",
-    lines: {
-      keys: ["Select VEX ({cap:1}). Press {key:grenade}, aim at the pair, then {key:confirm}", "A blast with one of yours in it is held back"],
-      pad: ["Select VEX with {pad:next-operator}. Press {pad:grenade}, then {pad:a}", "A blast with one of yours in it is held back"],
-      touch: ["Select VEX. Tap Grenade, then Throw", "A blast with one of yours in it is held back"],
-    },
+    tasks: [
+      {
+        keys: "Grenade the pair with VEX: {cap:1}, {key:grenade}, {key:confirm}",
+        pad: "Grenade the pair with VEX: {pad:next-operator}, {pad:grenade}, {pad:a}",
+        touch: "Grenade the pair with VEX: select VEX, Grenade, Throw",
+      },
+    ],
+    note: "A blast with one of yours in it is held back",
     ack: "Both hit, cover gone",
     nudge: "Throw VEX's grenade at the pair",
   },
   bishop: {
-    title: "Pick the target",
-    lines: {
-      keys: ["Select BISHOP ({cap:3}) and press {key:fire}. The aim opens on the best odds", "Click TARGET–01 or TARGET–02, or Next, to aim there. Then click Fire"],
-      pad: ["{pad:next-operator} to BISHOP, then {pad:fire}. The aim opens on the best odds", "{pad:dpad} left or right to TARGET–01 or TARGET–02, then {pad:a}"],
-      touch: ["Select BISHOP, tap Fire weapon. The aim opens on the best odds", "Tap TARGET–01 or TARGET–02 (or Next), then Fire"],
-    },
+    tasks: [
+      {
+        keys: "Fire with BISHOP at either target: {cap:3}, {key:fire}, {key:confirm}",
+        pad: "Fire with BISHOP at either target: {pad:next-operator}, {pad:fire}, {pad:a}",
+        touch: "Fire with BISHOP at either target: select BISHOP, Fire weapon, Fire",
+      },
+    ],
+    note: "The aim opens on the best odds. Click the other target, or Next, to switch",
     ack: "One down",
     nudge: "Aim BISHOP at TARGET–01 or TARGET–02",
   },
   ghost: {
-    title: "And the other",
-    lines: {
-      keys: ["GHOST has 1 AP left: enough to fire. Select GHOST, {key:fire}, aim at the other one, {key:confirm}"],
-      pad: ["GHOST has 1 AP left: enough to fire. {pad:next-operator} to GHOST, {pad:fire}, {pad:dpad} to the other one, {pad:a}"],
-      touch: ["GHOST has 1 AP left: enough to fire. Select GHOST, Fire weapon, tap the other one, Fire"],
-    },
+    tasks: [
+      {
+        keys: "Fire with GHOST at the other one: {cap:2}, {key:fire}, {key:confirm}",
+        pad: "Fire with GHOST at the other one: {pad:next-operator}, {pad:fire}, {pad:a}",
+        touch: "Fire with GHOST at the other one: select GHOST, Fire weapon, Fire",
+      },
+    ],
+    note: "GHOST has 1 AP left: enough to fire",
     ack: "Two down",
     nudge: "Fire with GHOST at the other one",
   },
   flanked: {
-    title: "The flanker moves",
-    lines: {
-      keys: ["Press {key:confirm} to end the turn. It will come round VEX's barrier"],
-      pad: ["Press {pad:wheel}, pick End turn, press {pad:a}. It will come round VEX's barrier"],
-      touch: ["Tap End turn. It will come round VEX's barrier"],
-    },
+    tasks: [
+      {
+        keys: "End the turn: {key:confirm}",
+        pad: "End the turn: {pad:wheel}, End turn, {pad:a}",
+        touch: "End the turn: tap End turn",
+      },
+    ],
+    note: "The flanker will come round VEX's barrier. Dazed, it misses",
     ack: "Flanked VEX, but dazed: missed",
     nudge: "End the turn",
   },
   win: {
-    title: "Finish the flanker",
-    lines: {
-      keys: ["Any operator: {key:fire}, then {key:confirm}. Down it to clear the room"],
-      pad: ["Any operator: {pad:fire}, then {pad:a}. Down it to clear the room"],
-      touch: ["Any operator: Fire weapon, then Fire. Down it to clear the room"],
-    },
+    tasks: [
+      {
+        keys: "Finish the flanker: any operator, {key:fire}, {key:confirm}",
+        pad: "Finish the flanker: any operator, {pad:fire}, {pad:a}",
+        touch: "Finish the flanker: any operator, Fire weapon, Fire",
+      },
+    ],
     nudge: "Fire at the flanker",
   },
-  done: {
-    title: "Simulation complete",
-    lines: all("Ranked and friendly matches are under Play", "Black Rain and Paper Trail, under Training, are full operations against the AI"),
-  },
+  done: { tasks: [] },
 };
 
 /** The card's own words. */
 export const CARD = {
-  /** Before the step's lines, while the step's operator is not the one selected. */
+  /** Before the step's task, while the step's operator is not the one selected. */
   selectFirst: (name: string) => `Select ${name} first`,
   /** While the aim is on a target the step does not fire at: Fire stays locked. */
   heldTarget: (name: string) => `Fire is locked on ${name}. Next switches target`,
-  /** The tag on a step read back. */
-  earlier: "Done",
-  back: "Back",
   next: "Next",
-  current: "Current",
   skip: "Skip",
   /** The skip, armed: a second press leaves. */
   leave: "Leave training",
   /** The same, on the card's narrow slot. */
   leaveNow: "Leave",
-  continue: "Continue",
-  lessons: "Lessons",
+  /** A chapter's closing card: on to the next chapter. */
+  nextChapter: "Next chapter",
+  lessons: "Chapters",
   /** The pad's way into the card's own commands, and out. */
   commands: "Card",
   close: "Close",
   done: "Done",
-  lesson: (n: number, total: number, title: string) => `Lesson ${n} / ${total} · ${title}`,
+  /** The card folded to its one line, and opened again. */
+  fold: "Hide tasks",
+  unfold: "Show tasks",
+  chapter: (n: number, total: number) => `Chapter ${n} / ${total}`,
+  /** Tasks done of the chapter's. */
+  progress: (done: number, total: number) => `${done} / ${total}`,
+  complete: (title: string) => `${title} complete`,
+  /** The closing card. */
+  finished: "Simulation complete",
+  finishedLines: ["Ranked and friendly matches are under Play", "Black Rain and Paper Trail, under Training, are full operations against the AI"],
   play: "Play",
   training: "Training",
   /** The cover line's label: who would hit whom, at what odds, and why. */

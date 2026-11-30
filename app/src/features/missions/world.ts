@@ -150,6 +150,15 @@ export const onScreen = (view: WorldView, lat: number, lon: number, near?: numbe
     };
 };
 
+/**
+ * A point the board's frame shows: only a pin standing there is a cursor
+ * target. One beyond the frame is clipped away but would still be measured,
+ * and the arrows would walk the cursor onto it, out of sight and out of reach
+ * of the queue beside the board.
+ */
+export const inFrame = (p: { x: number; y: number }, box: { width: number; height: number }) =>
+    p.x >= 0 && p.x <= box.width && p.y >= 0 && p.y <= box.height;
+
 /** A view's x folded into one turn left of the box's edge, so two copies always cover the box. */
 export const foldX = (view: WorldView) => {
     const period = turnOf(view.scale);

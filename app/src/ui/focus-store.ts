@@ -257,6 +257,20 @@ export class FocusStore {
         return changed;
     }
 
+    private screenReset: Command | undefined;
+
+    /**
+     * The screen's own Reset (a view switch, the training board's World / Site):
+     * on the reset key and in the bar wherever the focused target has no Reset
+     * of its own, while no scope is stacked. True when it changed, so the bar
+     * should redraw.
+     */
+    setReset(reset: Command | undefined): boolean {
+        const changed = !this.screenReset !== !reset || this.screenReset?.label !== reset?.label;
+        this.screenReset = reset;
+        return changed;
+    }
+
     node(id: string | null): FocusNode | undefined {
         return id ? this.nodes.get(id) : undefined;
     }
@@ -574,6 +588,7 @@ export class FocusStore {
         const own = this.node(this.focused)?.commands.find((c) => c.action === action);
         if (own) return own;
         if (action === "help") return this.blocked ? undefined : this.help;
+        if (action === "reset") return this.scopes.length > 1 ? undefined : this.screenReset;
         return action === "back" ? this.scope.back : undefined;
     }
 
@@ -617,8 +632,9 @@ export class FocusStore {
      * `hold` command only starts its hold here; `holdFrame` completes it.
      */
     run(command: Command, target?: string | null, now = performance.now()) {
-        // Help is the screen's, not the focused target's: no row is pressed by it.
-        const id = command.action === "help" ? "" : (target ?? this.focused ?? "");
+        // Help and the screen's Reset are the screen's, not the focused target's: no row is pressed by them.
+        const screens = command.action === "help" || command === this.screenReset;
+        const id = screens ? "" : (target ?? this.focused ?? "");
         const el = this.node(id)?.el ?? null;
         if (command.deny) {
             this.sounds.deny?.(el);

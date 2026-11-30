@@ -26,12 +26,10 @@ export interface GuideScript {
   dice?(game: Encounter, command: Command): ShotOutcome | null;
   /** The hostile turn as the script plays it; null leaves it to the rules. */
   hostileTurn?(game: Encounter): Iterable<GameEvent> | null;
-  /** The run's stages (lessons), in order: each step that names one starts it on a field of its own. */
-  stages?: { id: string; title: string }[];
+  /** The run's stages (chapters), in order: each step that names one starts it on a field of its own. `context` is one short line about it. */
+  stages?: { id: string; title: string; context?: string }[];
   /** The encounter a stage plays on (the same units and map plan as every other). */
   stageScenario?(id: string): Scenario;
-  /** The few inputs each stage needs, always on the card. */
-  controls?: Record<string, import("./types.ts").Lines>;
   /** The cells the camera frames for each step (the room). */
   frame?: Cell[];
   /** Draw the level as the training simulation (`sim-scene.ts`): pieces by what they are. */
@@ -219,12 +217,18 @@ export class Guide {
     this.changed();
   }
 
-  /** Tell the host of every stage the run moved past since `before`. */
+  /**
+   * Tell the host of a stage completed since `before`: as soon as the run
+   * reaches the stage's closing card, else when it moves past the stage.
+   */
   private stagesDone(before: DirectorState) {
     if (this.state.index <= before.index) return;
     const from = director.stageAt(this.steps, before.index);
     const to = director.stageAt(this.steps, this.state.index);
-    if (from && (from !== to || director.finished(this.steps, this.state) || this.state.index >= this.steps.length - 1))
+    if (!from) return;
+    if (this.steps[this.state.index]?.chapterEnd) this.host.onStage?.(to ?? from);
+    else if (this.steps[before.index]?.chapterEnd) return;
+    else if (from !== to || director.finished(this.steps, this.state) || this.state.index >= this.steps.length - 1)
       this.host.onStage?.(from);
   }
 

@@ -3,11 +3,10 @@
 
 /**
  * Play's pure rules, tested in `tests/play-screen.test.ts`: the four modes as
- * sibling sections of one screen (Training · Ranked · Friendly · Spectate),
- * each its own route, the way Headquarters splits Squad and Armory. The
- * header's switch and the triggers (LT / RT, PageUp / PageDown) step through
- * them; `/play` opens the first. Also the training operations the Training
- * section lists.
+ * sections of one screen (Training · Ranked · Friendly · Spectate), each its
+ * own route, shown as the header's tabs the way Settings shows its
+ * categories; the tab keys and bumpers step through them, wrapping. `/play`
+ * opens the first. Also the training operations the Training section lists.
  */
 
 export type PlayTabId = "training" | "ranked" | "friendly" | "spectate";
@@ -35,7 +34,7 @@ export function playTabOf(pathname: string): PlayTabId | null {
     return PLAY_TABS.find((t) => t.route === path)?.id ?? null;
 }
 
-/** The next section over, wrapping at either end. */
+/** The next section over (tab keys, bumpers), wrapping at either end. */
 export function stepPlayTab(id: PlayTabId, step: 1 | -1): PlayTabId {
     const i = PLAY_TABS.findIndex((t) => t.id === id);
     return PLAY_TABS[(i + step + PLAY_TABS.length) % PLAY_TABS.length].id;

@@ -93,21 +93,25 @@ export type Pointer =
   | { unit: string }
   | { hud: HudTarget };
 
-/** A line of copy, per input: `{key:<combat action>}`, `{pad:<button or pad action>}` and `{cap:<text>}` draw controls. */
-export interface Lines {
-  keys: string[];
-  pad: string[];
-  touch: string[];
+/**
+ * One task on the checklist, per input: a single action with the control that
+ * does it. `{key:<combat action>}`, `{pad:<button or pad action>}` and
+ * `{cap:<text>}` draw controls.
+ */
+export interface TaskLine {
+  keys: string;
+  pad: string;
+  touch: string;
 }
 
-/** What one step says: a title, up to two lines per input, and what a refused order hears. */
+/** What one step says: its task lines, a note while it is the one to do, and what a refused order hears. */
 export interface StepCopy {
-  title: string;
-  lines: Lines;
+  /** One task per line: one for most steps, one per tick for a step with ticks (the camera's moves). */
+  tasks: TaskLine[];
+  /** One short line under the task while it is the one to do: the number or the rule behind it. */
+  note?: string;
   /** Said when the player tries something the step holds back. */
   nudge?: string;
-  /** Labels of the step's ticks (the camera step's three moves). */
-  ticks?: string[];
-  /** Said once the step is done, as the next one comes in: that it registered. */
+  /** Said once the step is done, for a moment: that it registered. */
   ack?: string;
 }

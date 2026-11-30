@@ -175,16 +175,16 @@ export function FriendlyView({ data, ops }: { data: FriendlyData; ops: FriendlyO
           : { action: "back", label: "Friendly", run: () => goView("landing") };
 
     const title = lobby ? (lobby.kind === "host" ? "Your match" : "Joined") : TITLES[view];
-    // The Play sections switch on the landing; the host setup, the open list and
-    // the lobby show their own step in the breadcrumb instead.
+    // The Play sections are the tabs on the landing; the host setup, the open
+    // list and the lobby show their own step in the breadcrumb and no tabs.
     const top = !lobby && view === "landing";
 
     return (
-        <FocusRoot back={back} onSection={top ? nav.onSection : undefined}>
+        <FocusRoot back={back} onTab={top ? nav.onTab : undefined}>
             <ScreenFrame
                 location={top ? nav.location : ["Play", "Friendly", title]}
                 onLocation={back.run}
-                siblings={top ? nav.siblings : undefined}
+                tabs={top ? nav.tabs : undefined}
                 status={
                     <>
                         {copied && <StatusChip label="Clipboard" value="Copied" />}

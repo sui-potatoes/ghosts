@@ -3,7 +3,8 @@
 
 import { useState, type ReactNode } from "react";
 
-import { Panel, Tabs, useGlyphSet } from "../../ui";
+import { uiTick } from "../../audio";
+import { Glyph, headerClick, Panel, useFocusStore, useGlyphSet } from "../../ui";
 import { reducedMotion } from "../../ui/motion";
 import type { Mission, MissionStage } from "./model";
 import { SiteLegend, SitePlot } from "./SitePlot";
@@ -13,7 +14,7 @@ import { WORLD_ZOOM } from "./world";
 /** The board's two views: the planet (where) and the site (what ground). */
 export type BoardView = "world" | "site";
 
-const VIEWS = [
+const VIEWS: { id: BoardView; label: string }[] = [
     { id: "world", label: "World" },
     { id: "site", label: "Site" },
 ];
@@ -26,8 +27,9 @@ type OpsBoardProps = {
     strip?: ReactNode;
     /**
      * Every mission on the board, for the World view (a pin per place). With
-     * it the board has two views, World and Site, switched by the tabs in its
-     * header (the screen's `onTab` steps them); without it, Site alone.
+     * it the board has two views, World and Site, switched in its header (a
+     * click, or the screen's Reset, which `ViewSwitch` names with its glyph);
+     * without it, Site alone.
      */
     world?: Mission[];
     view?: BoardView;
@@ -55,23 +57,13 @@ export function OpsBoard({
     onZoom = () => undefined,
 }: OpsBoardProps) {
     const [still] = useState(reducedMotion);
-    const glyphs = useGlyphSet();
     // A mission with no place on the planet (a simulation) keeps its own board in either view.
     const placed = !mission || mission.position !== undefined;
     const onWorld = world !== undefined && view === "world" && placed;
     return (
         <Panel
             label={label}
-            meta={
-                world && (
-                    <Tabs
-                        tabs={VIEWS}
-                        active={view}
-                        onSelect={(id) => onView?.(id as BoardView)}
-                        glyphs={glyphs}
-                    />
-                )
-            }
+            meta={world && <ViewSwitch view={view} onView={onView} />}
             className="gui-ops-board"
         >
             {strip}
@@ -116,6 +108,38 @@ export function OpsBoard({
                 mission?.plot && <SiteLegend plot={mission.plot} className="gui-ops-legend" />
             )}
         </Panel>
+    );
+}
+
+/**
+ * The board's World · Site switch in its header, in the tab style. The
+ * screen's tab keys belong to the header's sections, so the switch is led by
+ * the Reset glyph, the key that flips it; a click picks a view.
+ */
+function ViewSwitch({ view, onView }: { view: BoardView; onView?: (view: BoardView) => void }) {
+    const store = useFocusStore();
+    const glyphs = useGlyphSet();
+    return (
+        <nav className="gui-tabs" aria-label="Board view">
+            <Glyph action="reset" set={glyphs} />
+            {VIEWS.map((v) => (
+                <button
+                    key={v.id}
+                    type="button"
+                    tabIndex={-1}
+                    className="gui-tab"
+                    data-active={v.id === view || undefined}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                        if (v.id === view || !headerClick(store)) return;
+                        uiTick(e.currentTarget);
+                        onView?.(v.id);
+                    }}
+                >
+                    {v.label}
+                </button>
+            ))}
+        </nav>
     );
 }
 

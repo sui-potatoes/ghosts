@@ -139,7 +139,9 @@ export function barOf(store: FocusStore) {
             ? { ...c, label: `${c.label} \u00b7 ${subject.title}` }
             : c,
     );
-    // The screen's Help rides along with whatever the cursor is on.
+    // The screen's own Reset and Help ride along with whatever the cursor is on.
+    const reset = store.command("reset");
+    if (reset && !commands.some((c) => c.action === "reset")) commands.push(reset);
     const help = store.command("help");
     if (help && !commands.some((c) => c.action === "help")) commands.push(help);
     return { title: node?.title, hint: node?.hint, commands, target: subjectId };

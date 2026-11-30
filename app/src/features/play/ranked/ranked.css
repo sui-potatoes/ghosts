@@ -118,14 +118,12 @@
     width: 1ch;
     animation: gui-live 1.2s steps(2, jump-none) infinite;
 }
-.gui .grk-search-lines,
-.gui .grk-detail-lines {
+.gui .grk-search-lines {
     display: flex;
     flex-direction: column;
     margin: 0;
 }
-.gui .grk-search-lines > div,
-.gui .grk-detail-lines > div {
+.gui .grk-search-lines > div {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -133,24 +131,19 @@
     height: calc(var(--u) * 6);
     border-bottom: 1px solid var(--line);
 }
-.gui .grk-search-lines dt,
-.gui .grk-detail-lines dt {
+.gui .grk-search-lines dt {
     font: 400 var(--t-micro) / 1 var(--font-mono);
     letter-spacing: 0.2em;
     text-transform: uppercase;
     color: var(--disabled-color);
     white-space: nowrap;
 }
-.gui .grk-search-lines dd,
-.gui .grk-detail-lines dd {
+.gui .grk-search-lines dd {
     margin: 0;
     font: 400 var(--t-label) / 1 var(--font-mono);
     font-variant-numeric: tabular-nums;
     color: var(--text-color);
     white-space: nowrap;
-}
-.gui .grk-detail-lines > div[data-tone="warn"] dd {
-    color: var(--warn-color);
 }
 
 /* === The panel ======================================================= */
@@ -236,108 +229,317 @@
     margin-bottom: calc(var(--u) * 3);
 }
 
-/* === The unit editor: list and the fixed detail beside it ============ */
+/* === The unit editor: the list, the stats card under it ============== */
+
+/* While a unit is open the host's primary steps aside: one decision on screen. */
+.gui .grk-builder[data-editing] .grk-action {
+    display: none;
+}
 
 .gui .grk-editor {
+    --grk-row: calc(var(--u) * 12);
     flex: 1;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) calc(var(--u) * 50);
-    gap: calc(var(--u) * 3);
-}
-.gui .grk-editor-list {
     min-height: 0;
     display: flex;
     flex-direction: column;
+    gap: calc(var(--u) * 3);
 }
-.gui .grk-section {
+/* As tall as its rows, up to four and a line; a long list (unit types) scrolls. */
+.gui .grk-editor-list {
+    flex: 0 1 auto;
+    max-height: calc((var(--grk-row) + 2px) * 4 + var(--h-m) + var(--u) * 5);
+    display: flex;
+    flex-direction: column;
+}
+.gui .grk-editor[data-step="type"] .grk-editor-list {
+    max-height: calc((var(--grk-row) + 2px) * 3.5);
+}
+@media (min-height: 860px) {
+    .gui .grk-editor[data-step="type"] .grk-editor-list {
+        max-height: calc((var(--grk-row) + 2px) * 5);
+    }
+}
+.gui .grk-slots {
     display: flex;
     flex-direction: column;
     gap: 2px;
 }
 
-.gui .grk-detail {
-    min-height: 0;
-    overflow: hidden;
+/* Rows: two lines, a picture, the price over its change. */
+.gui .grk-builder .grk-editor .gui-row {
+    height: var(--grk-row);
+    min-height: var(--grk-row);
+}
+.gui .grk-builder .grk-editor .gui-thumb {
+    width: calc(var(--u) * 11);
+    height: calc(var(--u) * 9);
+}
+.gui .grk-builder .grk-editor .gui-row-main {
+    gap: 5px;
+}
+.gui .grk-builder .grk-editor .gui-row-kind {
+    height: auto;
+    font: 400 var(--t-label) / 1.2 var(--font-mono);
+    letter-spacing: 0.02em;
+    color: color-mix(in srgb, var(--text-secondary) 78%, transparent);
+}
+.gui .grk-builder .gui-row:not([data-focused]):has(.gui-row-tag[data-tone="warn"]) .gui-row-kind {
+    color: var(--warn-color);
+}
+.gui .grk-builder .grk-editor .gui-row[data-focused] .gui-row-kind {
+    color: var(--on-band-soft);
+}
+/* The slot list reads label first: RIFLE over Standard Rifle. */
+.gui .grk-builder .grk-slots .gui-row-main {
+    flex-direction: column-reverse;
+}
+.gui .grk-builder .grk-slots .gui-row-kind {
+    font: 400 var(--t-micro) / 1 var(--font-mono);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+}
+.gui .grk-builder .grk-editor .gui-row-tag {
+    font: 500 var(--t-body) / 1 var(--font-mono);
+    letter-spacing: 0.02em;
+    text-transform: none;
+    color: var(--text-color);
+}
+.gui .grk-builder .grk-editor .gui-row[data-focused] .gui-row-tag {
+    color: var(--on-band);
+}
+.gui .grk-tag {
     display: flex;
     flex-direction: column;
-    gap: calc(var(--u) * 2);
-    padding-left: calc(var(--u) * 3);
-    border-left: 1px solid var(--line);
+    align-items: flex-end;
+    gap: 5px;
 }
-.gui .grk-detail-eyebrow {
-    flex: none;
-    height: 10px;
-    font: 500 var(--t-micro) / 1 var(--font-mono);
-    letter-spacing: 0.24em;
-    text-transform: uppercase;
+.gui .grk-tag-delta {
+    font: 500 var(--t-label) / 1 var(--font-mono);
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+}
+.gui .gui-row-tag[data-tone="accent"] .grk-tag-delta {
+    color: var(--accent-color);
+}
+.gui .gui-row-tag[data-tone="warn"] .grk-tag-delta {
+    color: var(--warn-color);
+}
+.gui .gui-row-tag[data-tone="dim"] {
     color: var(--disabled-color);
 }
-.gui .grk-detail-name {
+.gui .gui-row-tag[data-tone="dim"] .grk-tag-delta {
+    color: var(--disabled-color);
+}
+.gui .gui-row[data-focused] .grk-tag-delta {
+    color: var(--on-band-soft);
+}
+/* On the refused band (mid grey) every line takes the band's dark ink. */
+.gui .grk-builder .gui-row[data-focused][data-inactive] .gui-row-index,
+.gui .grk-builder .gui-row[data-focused][data-inactive] .gui-row-kind,
+.gui .grk-builder .gui-row[data-focused][data-inactive] .gui-row-tag,
+.gui .gui-row[data-focused][data-inactive] .grk-tag-delta {
+    color: var(--on-band);
+}
+
+/* The stats card. */
+.gui .grk-card {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--u) * 2.5);
+    padding: calc(var(--u) * 3) calc(var(--u) * 3) 0;
+    border: 1px solid var(--line);
+    border-top: 2px solid var(--line-strong);
+    background: var(--fill);
+    overflow: hidden;
+}
+.gui .grk-card-head {
     flex: none;
-    height: 16px;
-    font: 500 var(--t-body) / 16px var(--font-mono);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: calc(var(--u) * 3);
+    min-width: 0;
+}
+.gui .grk-card-eyebrow {
+    order: 2;
+    flex: 0 1 auto;
+    min-width: 0;
+    font: 400 var(--t-label) / 1.2 var(--font-mono);
+    letter-spacing: 0.08em;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.gui .grk-card-eyebrow[data-tone="warn"] {
+    color: var(--warn-color);
+}
+.gui .grk-card-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    font: 500 var(--t-body) / 1.2 var(--font-mono);
     color: var(--text-color);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
-/* Three lines reserved, whatever the text. */
-.gui .grk-detail-text {
+.gui .grk-card-budget {
     flex: none;
-    height: calc(15px * 3);
-    font: 400 var(--t-label) / 15px var(--font-mono);
-    color: var(--text-secondary);
-    overflow: hidden;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: calc(var(--u) * 3);
+    margin: 0;
+    padding: calc(var(--u) * 2) 0;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
 }
-.gui .grk-detail-text[data-tone="warn"] {
+.gui .grk-card-budget > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--u) * 2);
+    min-width: 0;
+}
+.gui .grk-card-budget dt {
+    font: 400 var(--t-label) / 1 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+.gui .grk-card-budget dd {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--u) * 1.5);
+    margin: 0;
+    font: 500 var(--t-body) / 1 var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-color);
+    white-space: nowrap;
+}
+.gui .grk-card-budget > div[data-tone="warn"] dd {
     color: var(--warn-color);
 }
-.gui .grk-detail-stats {
+.gui .grk-arrow {
+    color: var(--text-secondary);
+}
+.gui .grk-card-stats-head {
     flex: none;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    font: 400 var(--t-label) / 1 var(--font-mono);
-    font-variant-numeric: tabular-nums;
-}
-.gui .grk-stat-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 5ch 5ch 4ch;
+    display: flex;
     align-items: center;
-    gap: calc(var(--u) * 1);
-    height: 19px;
-    border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+    justify-content: space-between;
+    gap: calc(var(--u) * 2);
+    font: 400 var(--t-label) / 1 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
 }
-.gui .grk-stat-row > span {
+.gui .grk-card-stats-head > span {
     white-space: nowrap;
     overflow: hidden;
-}
-.gui .grk-stat-row > span:not(:first-child) {
-    text-align: right;
-}
-.gui .grk-stat-row > span:first-child {
-    color: var(--text-secondary);
     text-overflow: ellipsis;
 }
-.gui .grk-stat-row[data-head] > span {
-    font-size: var(--t-micro);
-    letter-spacing: 0.04em;
+.gui .grk-card-more {
+    flex: none;
+    height: calc(var(--u) * 7);
+    padding: 0 calc(var(--u) * 2.5);
+    font: 500 var(--t-label) / 1 var(--font-mono);
+    letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--disabled-color);
+    color: var(--text-color);
+    background: transparent;
+    border: 1px solid var(--line-strong);
+    cursor: pointer;
 }
-.gui .grk-stat-row > span:last-child {
-    font-size: var(--t-micro);
+.gui .grk-card-more:hover {
+    border-color: var(--text-secondary);
 }
-.gui .grk-stat-row[data-trend="buff"] > span:nth-child(3),
-.gui .grk-stat-row[data-trend="buff"] > span:last-child {
-    color: var(--buff);
+@media (pointer: coarse) {
+    .gui .grk-card-more {
+        height: 40px;
+    }
 }
-.gui .grk-stat-row[data-trend="nerf"] > span:nth-child(3),
-.gui .grk-stat-row[data-trend="nerf"] > span:last-child {
-    color: var(--nerf);
+/* Scrolls only where the screen is short; the fade says more is below. */
+.gui .grk-card-stats {
+    flex: 0 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0 calc(var(--u) * -2);
+    padding-bottom: calc(var(--u) * 3);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--u) * 3), transparent);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+.gui .grk-card-stats::-webkit-scrollbar {
+    display: none;
+}
+
+/* A stat: StatRow's look with a line on what it means. */
+.gui .grk-stat {
+    flex: none;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) auto minmax(9ch, auto);
+    grid-template-rows: auto auto auto;
+    row-gap: 0;
+    padding: calc(var(--u) * 1) calc(var(--u) * 2) calc(var(--u) * 1.5);
+}
+.gui .grk-stat .gui-stat-label {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--u) * 2);
+    min-width: 0;
+    white-space: nowrap;
+}
+.gui .grk-stat-noicon {
+    flex: none;
+    width: 14px;
+}
+.gui .grk-stat-meaning {
+    grid-column: 1 / -1;
+    margin-top: 3px;
+    padding-left: calc(14px + var(--u) * 2);
+    font: 400 var(--t-label) / 1.3 var(--font-mono);
+    color: color-mix(in srgb, var(--text-secondary) 78%, transparent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.gui .grk-card[data-all] .grk-stat-meaning {
+    display: none;
+}
+/* A short desktop window keeps every key stat in view: the meanings go first. */
+@media (min-width: 721px) and (max-height: 760px) {
+    .gui .grk-stat-meaning {
+        display: none;
+    }
+}
+.gui .grk-card[data-all] .grk-stat {
+    padding-top: calc(var(--u) * 1);
+    padding-bottom: calc(var(--u) * 1.5);
+}
+.gui .grk-card[data-all] .grk-stat .gui-stat-bar {
+    margin-top: calc(var(--u) * 1);
+}
+/* Every stat: two columns where the card is wide. */
+@media (min-width: 721px) {
+    .gui .grk-card[data-all] .grk-card-stats {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-content: start;
+        column-gap: calc(var(--u) * 2);
+    }
+    .gui .grk-card[data-all] .grk-stat {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        column-gap: calc(var(--u) * 2);
+    }
+}
+.gui .grk-card .grk-stat .gui-stat-bar {
+    height: 4px;
 }
 
 /* === Phone: rows on top, the panel under them ======================== */
@@ -353,8 +555,7 @@
     .gui .grk-builder[data-editing] {
         grid-template-rows: minmax(0, 1fr);
     }
-    .gui .grk-builder[data-editing] > .grk-stands,
-    .gui .grk-builder[data-editing] .grk-action {
+    .gui .grk-builder[data-editing] > .grk-stands {
         display: none;
     }
     .gui .grk-stands {
@@ -372,26 +573,46 @@
         display: grid;
         grid-template-columns: 1fr 1fr;
     }
-    .gui .grk-editor {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: minmax(0, 1fr) auto;
+    .gui .grk-card {
+        padding: calc(var(--u) * 2) calc(var(--u) * 3) 0;
+        gap: calc(var(--u) * 2);
     }
-    .gui .grk-detail {
-        padding: calc(var(--u) * 2) 0 0;
-        border-left: 0;
-        border-top: 1px solid var(--line);
+    /* Narrow: the name over what it is compared with, each price under its label. */
+    .gui .grk-card-head {
+        flex-direction: column;
+        align-items: stretch;
+        gap: calc(var(--u) * 1);
     }
-    .gui .grk-detail-text {
-        display: none;
+    .gui .grk-card-eyebrow {
+        order: 0;
     }
-    /* Two columns of five, no header: the rows read "Aim 65 70 ▲ 5". */
-    .gui .grk-detail-stats {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        grid-template-rows: repeat(5, auto);
-        grid-auto-flow: column;
-        column-gap: calc(var(--u) * 3);
+    .gui .grk-card-budget > div {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: calc(var(--u) * 1.5);
     }
-    .gui .grk-stat-row[data-head] {
+    /* Option rows: the line under the name may take two lines. */
+    .gui .grk-editor:not([data-step="gear"], [data-step="type"]) {
+        --grk-row: calc(var(--u) * 15);
+    }
+    .gui .grk-builder .grk-editor .gui-row-kind {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow: hidden;
+    }
+    .gui .grk-builder .grk-slots .gui-row-kind,
+    .gui .grk-builder .grk-editor[data-step="type"] .gui-row-kind {
+        display: block;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+    /* Unit types: four rows and five stats; the stat names carry it here. */
+    .gui .grk-editor[data-step="type"] .grk-editor-list {
+        max-height: calc((var(--grk-row) + 2px) * 4);
+    }
+    .gui .grk-editor[data-step="type"] .grk-stat-meaning {
         display: none;
     }
 }
