@@ -9,6 +9,7 @@
 
 import { Transaction } from "@mysten/sui/transactions";
 
+import type { Outfit } from "./loadouts.ts";
 import { codeHash } from "./lobby.ts";
 import { ActionError, type Action, type GameState, type ObjectRef } from "./types.ts";
 
@@ -511,6 +512,58 @@ export function armSquadTx(d: Deployment, account: string, fittings: Fitting[]):
                 arguments: [acc, tx.pure.u8(UTILITY_KINDS[utility ?? "frag_grenade"])],
             });
             tx.moveCall({ target: target("equip_utility"), arguments: [borrowed, grenade] });
+        }
+        tx.moveCall({ target: target("return_recruit"), arguments: [borrowed, borrow] });
+    }
+    return tx;
+}
+
+/**
+ * Dress recruits at home in their loadouts (`loadouts.ts`), as the armory does: each rifle,
+ * armor and utility is requisitioned and equipped while the recruit is borrowed, in one
+ * transaction. A replaced rifle or armor goes to the recruit's leader (the `Account`), and so
+ * does a utility taken off first: the slot takes one.
+ */
+export function outfitSquadTx(
+    d: Deployment,
+    account: string,
+    outfits: Outfit<ObjectRef>[],
+): Transaction {
+    const tx = new Transaction();
+    const target = (fn: string) => `${d.package}::${ACCOUNT_MODULE}::${fn}`;
+    const acc = tx.object(account);
+    for (const { recruit, rifle, armor, utility } of outfits) {
+        const [borrowed, borrow] = tx.moveCall({
+            target: target("borrow_recruit"),
+            arguments: [acc, tx.receivingRef(recruit)],
+        });
+        if (rifle) {
+            const [item] = tx.moveCall({
+                target: target("requisition_rifle"),
+                arguments: [acc, tx.pure.u8(rifle)],
+            });
+            tx.moveCall({ target: target("equip_weapon"), arguments: [borrowed, item] });
+        }
+        if (armor) {
+            const [item] = tx.moveCall({
+                target: target("requisition_armor"),
+                arguments: [acc, tx.pure.u8(armor)],
+            });
+            tx.moveCall({ target: target("equip_armor"), arguments: [borrowed, item] });
+        }
+        if (utility) {
+            for (const id of utility.replace) {
+                const [old] = tx.moveCall({
+                    target: target("unequip_utility"),
+                    arguments: [borrowed, tx.pure.id(id)],
+                });
+                tx.transferObjects([old], account);
+            }
+            const [item] = tx.moveCall({
+                target: target("requisition_utility"),
+                arguments: [acc, tx.pure.u8(utility.kind)],
+            });
+            tx.moveCall({ target: target("equip_utility"), arguments: [borrowed, item] });
         }
         tx.moveCall({ target: target("return_recruit"), arguments: [borrowed, borrow] });
     }

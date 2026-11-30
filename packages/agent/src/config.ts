@@ -9,6 +9,7 @@ import {
     type NameRegistry,
 } from "./contract.ts";
 import { DEFAULT_KEY_FILE, loadOrCreateKey } from "./key.ts";
+import { loadoutsFromEnv } from "./loadouts.ts";
 import { fileRevealStore } from "./reveal.ts";
 import { createSandbox } from "./sandbox.ts";
 import { createSuiBackend } from "./sui.ts";
@@ -107,7 +108,8 @@ export function agentFromEnv(env: NodeJS.ProcessEnv = process.env): GhostsAgent 
     const wake = env.GHOSTS_FEED_URL ? feedWake(env.GHOSTS_FEED_URL, () => known) : pollingWake();
     // A ranked search's secret outlives a restart in a file next to the key, readable by its owner.
     const reveals = fileRevealStore(env.GHOSTS_RANKED_STATE ?? `${keyFile}.ranked.json`);
-    const agent = new GhostsAgent(backend, { wake, recovery, mode, reveals });
+    const loadouts = loadoutsFromEnv(env.GHOSTS_LOADOUTS, keyFile);
+    const agent = new GhostsAgent(backend, { wake, recovery, mode, reveals, loadouts });
     // The feed is keyed by account, which the agent only learns on first read.
     if (env.GHOSTS_FEED_URL) {
         void backend.account().then(

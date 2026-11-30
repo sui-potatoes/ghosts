@@ -247,6 +247,11 @@ export interface AgentOptions {
      * can hand the account to someone else.
      */
     recovery?: string;
+    /**
+     * What `setup` dresses the recruits at home in for stakes and friendly play (`loadouts.ts`);
+     * none by default, so they keep what they carry.
+     */
+    loadouts?: Loadout[] | null;
 }
 
 const LEGEND =
@@ -272,6 +277,7 @@ export class GhostsAgent {
     now: () => number;
     lowBalanceMist: bigint;
     recovery: string | null;
+    loadouts: Loadout[] | null;
     mode: PlayMode;
     reveals: RevealStore;
     onRanked: ((event: RankedEvent) => void) | null;
@@ -287,6 +293,7 @@ export class GhostsAgent {
         this.mode = options.mode ?? { kind: "stakes" };
         this.reveals = options.reveals ?? memoryRevealStore();
         this.onRanked = options.onRanked ?? null;
+        this.loadouts = options.loadouts ?? null;
         this.recovery = options.recovery ? normalizeSuiAddress(options.recovery) : null;
         if (this.recovery && !isValidSuiAddress(this.recovery)) {
             throw new Error(`Not a recovery address: ${options.recovery}`);
@@ -702,8 +709,11 @@ export class GhostsAgent {
             await this.backend.hireSquad();
         }
         // A hire carries a Standard Rifle but no grenade; a recruit whose rifle was taken off
-        // can't attack or reload on the map.
-        if (account && account.search.kind !== "playing") await this.backend.armSquad();
+        // can't attack or reload on the map. Named loadouts dress the squad instead.
+        if (account && account.search.kind !== "playing") {
+            if (this.loadouts && this.backend.outfitSquad) await this.backend.outfitSquad(this.loadouts);
+            await this.backend.armSquad();
+        }
         return this.situation();
     }
 

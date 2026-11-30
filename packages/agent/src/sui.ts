@@ -54,6 +54,7 @@ import {
     nameChangeTx,
     newAccountTx,
     openLobbyTx,
+    outfitSquadTx,
     resetRatingTx,
     revealSquadTx,
     setRecoveryTx,
@@ -73,6 +74,7 @@ import {
     type QueueKind,
     type SearchRole,
 } from "./lobby.ts";
+import { outfitPlan, rifleTier } from "./loadouts.ts";
 import { rankedSize, sizeOfQueue, type RankedRules } from "./ranked.ts";
 import { executeSafely, isTransient, resilientFetch, urgent, type ResilientOptions } from "./rpc.ts";
 import { deployLimit, rollsDice } from "./rules.ts";
@@ -456,7 +458,15 @@ export function createSuiBackend(options: SuiBackendOptions): Backend {
             `${deployment.package}::recruit::Recruit`,
             (bytes) => {
                 const recruit = RecruitBcs.parse(bytes);
-                return { armed: recruit.weapon !== null, utilities: recruit.utilities.length };
+                return {
+                    armed: recruit.weapon !== null,
+                    utilities: recruit.utilities.length,
+                    // the kit, as `outfitPlan` and the deploy order read it
+                    id: recruit.id,
+                    weapon: recruit.weapon?.name ?? null,
+                    armor: recruit.armor?.name ?? null,
+                    items: recruit.utilities.map((u) => ({ id: u.id, name: u.name })),
+                };
             },
             Number(recruits),
         );
@@ -913,6 +923,13 @@ export function createSuiBackend(options: SuiBackendOptions): Backend {
             return send(tx, 150n);
         },
 
+        async outfitSquad(loadouts) {
+            const kits = (await homeRecruits()).map((r) => ({ ...r, utilities: r.items }));
+            const plan = outfitPlan(kits, loadouts);
+            if (plan.length === 0) return null;
+            return send(outfitSquadTx(deployment, await requireAccount(), plan), 150n);
+        },
+
         async acceptSeat() {
             // a stakes seat; a ranked one is revealed into, a notice dismissed
             const seat = (await seatsOf(await requireAccount())).find(
@@ -926,10 +943,14 @@ export function createSuiBackend(options: SuiBackendOptions): Backend {
             const side = game.players.indexOf(me);
             const open = deployLimit(game, side);
 
-            // the armed recruits go first: an unarmed one can't shoot
+            // the armed recruits go first: an unarmed one can't shoot; then the better rifles
             const recruits = actions.some((action) => action.kind === "deploy")
                 ? (await homeRecruits())
-                      .sort((a, b) => Number(b.armed) - Number(a.armed))
+                      .sort(
+                          (a, b) =>
+                              Number(b.armed) - Number(a.armed) ||
+                              rifleTier(b.weapon) - rifleTier(a.weapon),
+                      )
                       .slice(0, open)
                       .map((recruit) => recruit.ref)
                 : [];

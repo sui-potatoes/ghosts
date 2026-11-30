@@ -303,6 +303,7 @@ who controls its account.
 | `GHOSTS_RULES`                                           | Shared `Rules`; ranked play needs it          |
 | `GHOSTS_RANKED_3`, `GHOSTS_RANKED_4`                     | Ranked queues; optional, `Rules` names them   |
 | `GHOSTS_RANKED_STATE`                                    | Where a ranked search's squad and salt are kept |
+| `GHOSTS_LOADOUTS`                                        | Stakes recruits' gear, set by `setup`: `auto` (four roles, varied by the seat in the key file name) or a squad (`heavy sniper assault runner`) |
 | `GHOSTS_SEED`                                            | Sandbox dice seed                            |
 | `GHOSTS_PACKAGE`                                         | Published package; testnet has a default     |
 | `GHOSTS_REGISTRY`                                        | Shared `Registry`, required with the package |

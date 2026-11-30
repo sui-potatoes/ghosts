@@ -3,7 +3,7 @@
 
 import type { FaucetResult } from "./faucet.ts";
 import type { InviteLobbyView, LobbyView, SearchRole } from "./lobby.ts";
-import type { RankedRules } from "./ranked.ts";
+import type { Loadout, RankedRules } from "./ranked.ts";
 import type { AccountView, Action, GameState, Receipt } from "./types.ts";
 
 /** A `Seat` waiting on the `Account`: in a game, or a notice (`game` null). */
@@ -59,6 +59,11 @@ export interface Backend {
      * Null when everyone at home is fitted already: no transaction is sent.
      */
     armSquad(): Promise<Receipt | null>;
+    /**
+     * Dress the recruits at home in `loadouts` (`loadouts.ts`: `outfitPlan`), requisitioning
+     * and equipping what differs. Null when everyone is dressed already. A network only.
+     */
+    outfitSquad?(loadouts: Loadout[]): Promise<Receipt | null>;
     /**
      * Find a game for stakes. A waiting player makes it start at once with this account in
      * it; otherwise the account is left on a search.
