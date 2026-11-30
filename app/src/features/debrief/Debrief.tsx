@@ -187,7 +187,7 @@ export function DebriefView({
         return true;
     };
 
-    const { rating } = debrief;
+    const { rank } = debrief;
     const parts = useMemo(
         () => [
             debrief.opponent && `vs ${debrief.opponent}`,
@@ -226,7 +226,7 @@ export function DebriefView({
                 />
                 <header className="dbf-outcome" data-tone={debrief.tone}>
                     <span className="dbf-outcome-title">{debrief.title}</span>
-                    {(rating || parts.some(Boolean)) && (
+                    {(rank || parts.some(Boolean)) && (
                         <span className="dbf-outcome-lines">
                             {parts.map(
                                 (p) =>
@@ -236,9 +236,13 @@ export function DebriefView({
                                         </span>
                                     ),
                             )}
-                            {rating && (
+                            {rank && (
                                 <span className="dbf-outcome-line">
-                                    Rating {rating.after} <b>{signed(rating.delta)}</b>
+                                    {rank.kind === "promoted" || rank.kind === "demoted" ? (
+                                        <b>{rank.text}</b>
+                                    ) : (
+                                        rank.text
+                                    )}
                                 </span>
                             )}
                         </span>
@@ -285,8 +289,6 @@ export function DebriefView({
         </ScreenFrame>
     );
 }
-
-const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
 /** The fallen podium's hire command, from what the contract allows right now. */
 export function hireCommand(

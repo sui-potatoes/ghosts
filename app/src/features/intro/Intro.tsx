@@ -4,9 +4,10 @@
 /**
  * The first-visit intros (`intros.ts`), over a menu screen until accepted. A
  * `FocusRoot` of its own like the shell's other dialogs: it takes every input
- * while up, the screen behind holds still. Back and a press on the dimmed
- * screen do nothing; only its one command closes it. One at a time
- * (`model.ts`). Mount once in the shell.
+ * while up, the screen behind holds still. On a first visit Back and a press
+ * on the dimmed screen do nothing; only its one command closes it. Opened
+ * again from a screen's Help, Back closes it too. One at a time (`model.ts`).
+ * Mount once in the shell.
  */
 
 import { useRef } from "react";
@@ -24,34 +25,38 @@ import {
 import "../dialogs/dialogs.css";
 import "./intro.css";
 import { INTROS, type Intro } from "./intros";
-import { acceptIntro, useDueIntro } from "./store";
+import { acceptIntro, closeIntro, useShownIntro } from "./store";
 
 // Refused: Escape and the pad's B knock instead of closing.
 const STAY: Command = { action: "back", label: "Back", deny: "Choose how to continue" };
+// Asked for again: Back puts it away.
+const CLOSE: Command = { action: "back", label: "Close", run: closeIntro };
 
 export function IntroHost() {
-    const due = useDueIntro();
-    if (!due) return null;
+    const shown = useShownIntro();
+    if (!shown) return null;
+    const back = shown.again ? CLOSE : STAY;
     // Keyed: the next intro is a fresh dialog, not the same one re-worded.
     return (
-        <FocusRoot key={due} back={STAY} pinned>
-            <Frame intro={INTROS[due]} />
+        <FocusRoot key={`${shown.id}:${shown.again}`} back={back} pinned>
+            <Frame intro={INTROS[shown.id]} again={shown.again} back={back} />
         </FocusRoot>
     );
 }
 
-function Frame({ intro }: { intro: Intro }) {
+function Frame({ intro, again, back }: { intro: Intro; again: boolean; back: Command }) {
     const glyphs = useGlyphSet();
     const store = useFocusStore();
     const root = useRef<HTMLElement | null>(null);
     const commands: Command[] = [
         {
             action: "confirm",
-            label: intro.command,
+            // The welcome's Enter is for the way in; asked for again, it only continues.
+            label: again ? "Continue" : intro.command,
             tone: "primary",
             run: () => acceptIntro(intro.id),
         },
-        STAY,
+        back,
     ];
     const { props } = useFocusable<HTMLDivElement>({
         id: `intro-${intro.id}`,
@@ -60,7 +65,11 @@ function Frame({ intro }: { intro: Intro }) {
         commands,
     });
     return (
-        <main ref={root} className="gui ui-zoom gui-dialog gui-intro">
+        <main
+            ref={root}
+            className="gui ui-zoom gui-dialog gui-intro"
+            data-again={again ? "" : undefined}
+        >
             {/* The block floats over the first row; the command bar takes the second. */}
             <div />
             <div className="gui-prompt-wrap">

@@ -85,8 +85,8 @@ type ListRowProps = Focus & {
     thumb?: ReactNode;
     /** A second line, only when it tells the rows apart. */
     kind?: string;
-    /** Right-hand state: a price, `In rack`, `Locked`. */
-    tag?: string;
+    /** Right-hand state: a price (`<Credits>`), `In rack`, `Locked`. */
+    tag?: ReactNode;
     tagTone?: "default" | "accent" | "warn" | "dim";
     /** The current one (issued, on stage): an accent notch, independent of the cursor. */
     selected?: boolean;

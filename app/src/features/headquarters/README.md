@@ -149,7 +149,10 @@ cancelled signature, lost connection) read in plain words.
 
 - **Gear moves immediately**: the unit's Loadout tab shows what the recruit
   carries (with its fittings), issues from the racks (a swap is one PTB) and
-  returns gear; fitting and requisition live in the Armory.
+  returns gear. Its slot picker also lists the supply catalog for the slot
+  (rifles, armor, utilities): Requisition is one `requisitionEquipTx`, the
+  `requisition_*` result handed straight to `equip_*` on the recruit, whose own
+  piece goes to storage. Fitting mods lives in the Armory.
 - **Looks and voice are a draft per recruit**: the character editor, the
   armor finish and the voice edit a draft that saves as one `edit_recruit`
   (the codec's five areas + voice). "Unsaved" compares encodings, so a

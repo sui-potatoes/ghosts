@@ -75,6 +75,7 @@ import { mapUnits, rankedField, sideUnits } from "../features/play/ranked/field"
 import type { ChainUnitLike } from "../features/play/ranked/kit";
 import { RankedWaiting } from "../features/play/ranked/RankedWaiting";
 import type { WaitingPhase } from "../features/play/ranked/waiting";
+import { rankShift, shiftText } from "../features/play/rank";
 import { ratingChange } from "../features/play/rating";
 import "../features/squad/squad.css";
 import "../features/headquarters/headquarters.css";
@@ -520,6 +521,8 @@ function Result({
     action: Action;
     report?: {
         rating: [before: number, after: number] | null;
+        /** The rating's move as a rank: `Closer to Operative`. */
+        rank: string | null;
         squad: { name: string; xp: number; promotion: string | null }[];
         fallen: string[];
     };
@@ -536,12 +539,10 @@ function Result({
             <p className="label normal-case text-secondary">{detail}</p>
             {report && (
                 <dl className="match-report">
-                    {report.rating && (
+                    {report.rank && (
                         <div>
-                            <dt className="label">Rating</dt>
-                            <dd>
-                                {report.rating[0]} → {report.rating[1]}
-                            </dd>
+                            <dt className="label">Rank</dt>
+                            <dd>{report.rank}</dd>
                         </div>
                     )}
                     {report.squad.map(({ name, xp, promotion }) => (
@@ -835,9 +836,21 @@ export default function Match() {
         gone && start && ratingNow !== start.rating
             ? ([start.rating, ratingNow] as [number, number])
             : null;
+    const gamesIn = (score: Score) =>
+        Number(score.wins) + Number(score.losses) + Number(score.draws);
+    const rankText =
+        rating && start && account.data
+            ? shiftText(
+                  rankShift(
+                      { rating: start.rating, games: gamesIn(start.score) },
+                      { rating: ratingNow, games: gamesIn(account.data.score) },
+                  ),
+              )
+            : null;
     const report = over
         ? {
               rating,
+              rank: rankText,
               squad: (inGame.data ?? [])
                   .filter((r) => mine.includes(r.objectId))
                   .map((r) => {
@@ -855,6 +868,7 @@ export default function Match() {
           ? {
                 // What the squad came home with.
                 rating,
+                rank: rankText,
                 squad: (inGame.data ?? [])
                     .filter((r) => mine.includes(r.objectId))
                     .flatMap((r) => {
@@ -1018,7 +1032,7 @@ export default function Match() {
                 {isFriendly(game.data)
                     ? "Your opponent wins and your squad comes home"
                     : ranked
-                      ? "Your opponent wins, your rating drops, and you can't search for a match for a minute"
+                      ? "Your opponent wins, you lose rank progress, and you can't search for a match for a minute"
                       : "Your opponent wins and your squad comes home, but you can't search for a match for a minute"}
             </ConfirmDialog>
         </>

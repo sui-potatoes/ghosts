@@ -17,6 +17,7 @@ export {
     hireRecruitsTx,
     issueTx,
     moveUtilityTx,
+    requisitionEquipTx,
     requisitionTx,
     SquadPreload,
     unequipArmorTx,

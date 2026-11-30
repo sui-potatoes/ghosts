@@ -127,6 +127,7 @@ const PAD_MENU: [PadButton, Action][] = [
     ["lt", "prev-section"],
     ["rt", "next-section"],
     ["x", "reset"],
+    ["y", "help"],
 ];
 
 const NAV = ["up", "down", "left", "right"] as const;

@@ -10,7 +10,6 @@ import { SignInDialog } from "./features/dialogs/SignInDialog";
 import MainMenu from "./screens/MainMenu";
 // The title before the shared interface language, kept until the new one is signed off.
 const MainMenuClassic = lazy(() => import("./screens/MainMenuClassic"));
-import FindMatch from "./screens/FindMatch";
 import Settings from "./screens/Settings";
 import SettingsClassic from "./screens/SettingsClassic";
 // Headquarters brings the squad's three.js studio; load it with the route,
@@ -29,8 +28,8 @@ const Basics = lazy(() => import("./screens/Basics"));
 const Match = lazy(() => import("./screens/Match"));
 // The level editor brings three.js and the full asset catalog.
 const Editor = lazy(() => import("./screens/Editor"));
-// Play modes: the cards are light; the squad builder loads with its route.
-const PlayScreen = lazy(() => import("./features/play/PlayScreen"));
+// Play modes, sibling sections under one header (`features/play/nav.tsx`);
+// the squad builder loads with its route.
 const RankedScreen = lazy(() =>
     import("./features/play/ranked").then((m) => ({ default: m.RankedScreen })),
 );
@@ -69,8 +68,9 @@ const SoundsQa =
     import.meta.env.DEV || import.meta.env.VITE_SOUNDS_QA
         ? lazy(() => import("./audio/audition/SoundsQa"))
         : null;
-// The match viewer: `/watch` lists live matches, recent ones and the player's own;
-// `/watch/<game>` a match on chain, live or as a replay.
+// The match viewer: Play's Spectate section (`/play/spectate`, `/watch` redirects)
+// lists live matches, recent ones and the player's own; `/watch/<game>` a match
+// on chain, live or as a replay.
 const WatchList = lazy(() => import("./features/watch/WatchList"));
 const ChainWatch = lazy(() => import("./features/watch/ChainWatch"));
 // The ranked players and the tiers they spread over.
@@ -81,7 +81,9 @@ import { LoadingSpinner } from "./components/LoadingSpinner";
 import { MatchStatus } from "./components/MatchStatus";
 import { NameStep } from "./features/name-step/NameStep";
 import { IntroHost } from "./features/intro/Intro";
+import { IntroHelp } from "./features/intro/store";
 import { RulesPreload } from "./features/play/economy/useEconomy";
+import { DEFAULT_PLAY_TAB, playRoute } from "./features/play/model";
 import { forgetDeviceRecordings } from "./features/watch/forget";
 
 // Older builds kept demo games on the device: cleared once per load.
@@ -145,250 +147,257 @@ export function App() {
 
     return (
         <>
-            <Routes>
-                <Route index path="/" element={<MainMenu />} />
-                <Route
-                    path="/menu-classic"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <MainMenuClassic />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/demo"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <Demo />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/demo-2"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <Demo operation="paper-trail" />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/demo-night-shift"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <Demo operation="night-shift" />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/demo-basics"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <Basics />
-                        </Suspense>
-                    }
-                />
-                <Route path="/find" element={<Navigate to="/play" replace />} />
-                <Route
-                    path="/play"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <PlayScreen />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/play/ranked"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <RankedScreen />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/play/friendly"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <FriendlyScreen />
-                        </Suspense>
-                    }
-                />
-                <Route path="/play/contract" element={<FindMatch />} />
-                <Route path="/play/demo" element={<Navigate to="/play/training" replace />} />
-                <Route
-                    path="/play/training"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <DemoScreen />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/match"
-                    element={
-                        <ErrorBoundary scope="match" fullScreen={false}>
-                            <Suspense fallback={<LoadingSpinner />}>
-                                <Match />
-                            </Suspense>
-                        </ErrorBoundary>
-                    }
-                />
-                <Route
-                    path="/editor"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <Editor />
-                        </Suspense>
-                    }
-                />
-                <Route path="/settings" element={<Settings />} />
-                <Route path="/settings-classic" element={<SettingsClassic />} />
-                <Route
-                    path="/headquarters"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <Headquarters />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/headquarters-classic"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <HeadquartersClassic />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/headquarters/armory"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <Armory />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/headquarters/armory-classic"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <ArmoryClassic />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/ui-sample"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <UiSample />
-                        </Suspense>
-                    }
-                />
-                {SoundsQa && (
+            {/* Every screen with a first-visit intro offers it again as Help. */}
+            <IntroHelp>
+                <Routes>
+                    <Route index path="/" element={<MainMenu />} />
                     <Route
-                        path="/sounds"
+                        path="/menu-classic"
                         element={
                             <Suspense fallback={<LoadingSpinner />}>
-                                <SoundsQa />
+                                <MainMenuClassic />
                             </Suspense>
                         }
                     />
-                )}
-                {LooksQa && (
                     <Route
-                        path="/qa/looks"
+                        path="/demo"
                         element={
                             <Suspense fallback={<LoadingSpinner />}>
-                                <LooksQa />
+                                <Demo />
                             </Suspense>
                         }
                     />
-                )}
-                {ResultQa && (
                     <Route
-                        path="/qa/match-result"
+                        path="/demo-2"
                         element={
                             <Suspense fallback={<LoadingSpinner />}>
-                                <ResultQa />
+                                <Demo operation="paper-trail" />
                             </Suspense>
                         }
                     />
-                )}
-                {RecruitQa && (
                     <Route
-                        path="/qa/recruitment"
+                        path="/demo-night-shift"
                         element={
                             <Suspense fallback={<LoadingSpinner />}>
-                                <RecruitQa />
+                                <Demo operation="night-shift" />
                             </Suspense>
                         }
                     />
-                )}
-                {FindQa && (
                     <Route
-                        path="/qa/find"
+                        path="/demo-basics"
                         element={
                             <Suspense fallback={<LoadingSpinner />}>
-                                <FindQa />
+                                <Basics />
                             </Suspense>
                         }
                     />
-                )}
-                {RankedQa && (
+                    <Route path="/find" element={<Navigate to="/play" replace />} />
                     <Route
-                        path="/qa/ranked"
+                        path="/play"
+                        element={<Navigate to={playRoute(DEFAULT_PLAY_TAB)} replace />}
+                    />
+                    <Route
+                        path="/play/ranked"
                         element={
                             <Suspense fallback={<LoadingSpinner />}>
-                                <RankedQa />
+                                <RankedScreen />
                             </Suspense>
                         }
                     />
-                )}
-                {NameQa && (
                     <Route
-                        path="/qa/name"
+                        path="/play/friendly"
                         element={
                             <Suspense fallback={<LoadingSpinner />}>
-                                <NameQa />
+                                <FriendlyScreen />
                             </Suspense>
                         }
                     />
-                )}
-                {FriendlyQa && (
+                    {/* Retired modes (contract, faction wars) and unknown sections open the first. */}
                     <Route
-                        path="/qa/friendly"
+                        path="/play/*"
+                        element={<Navigate to={playRoute(DEFAULT_PLAY_TAB)} replace />}
+                    />
+                    <Route path="/play/demo" element={<Navigate to="/play/training" replace />} />
+                    <Route
+                        path="/play/training"
                         element={
                             <Suspense fallback={<LoadingSpinner />}>
-                                <FriendlyQa />
+                                <DemoScreen />
                             </Suspense>
                         }
                     />
-                )}
-                <Route
-                    path="/watch"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <WatchList />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/watch/:gameId"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <ChainWatch />
-                        </Suspense>
-                    }
-                />
-                <Route
-                    path="/leaderboard"
-                    element={
-                        <Suspense fallback={<LoadingSpinner />}>
-                            <Leaderboard />
-                        </Suspense>
-                    }
-                />
-                <Route path="/squad" element={<Navigate to="/headquarters" replace />} />
-                <Route path="/barracks" element={<Navigate to="/headquarters" replace />} />
-            </Routes>
+                    <Route
+                        path="/play/spectate"
+                        element={
+                            <Suspense fallback={<LoadingSpinner />}>
+                                <WatchList />
+                            </Suspense>
+                        }
+                    />
+                    <Route
+                        path="/match"
+                        element={
+                            <ErrorBoundary scope="match" fullScreen={false}>
+                                <Suspense fallback={<LoadingSpinner />}>
+                                    <Match />
+                                </Suspense>
+                            </ErrorBoundary>
+                        }
+                    />
+                    <Route
+                        path="/editor"
+                        element={
+                            <Suspense fallback={<LoadingSpinner />}>
+                                <Editor />
+                            </Suspense>
+                        }
+                    />
+                    <Route path="/settings" element={<Settings />} />
+                    <Route path="/settings-classic" element={<SettingsClassic />} />
+                    <Route
+                        path="/headquarters"
+                        element={
+                            <Suspense fallback={<LoadingSpinner />}>
+                                <Headquarters />
+                            </Suspense>
+                        }
+                    />
+                    <Route
+                        path="/headquarters-classic"
+                        element={
+                            <Suspense fallback={<LoadingSpinner />}>
+                                <HeadquartersClassic />
+                            </Suspense>
+                        }
+                    />
+                    <Route
+                        path="/headquarters/armory"
+                        element={
+                            <Suspense fallback={<LoadingSpinner />}>
+                                <Armory />
+                            </Suspense>
+                        }
+                    />
+                    <Route
+                        path="/headquarters/armory-classic"
+                        element={
+                            <Suspense fallback={<LoadingSpinner />}>
+                                <ArmoryClassic />
+                            </Suspense>
+                        }
+                    />
+                    <Route
+                        path="/ui-sample"
+                        element={
+                            <Suspense fallback={<LoadingSpinner />}>
+                                <UiSample />
+                            </Suspense>
+                        }
+                    />
+                    {SoundsQa && (
+                        <Route
+                            path="/sounds"
+                            element={
+                                <Suspense fallback={<LoadingSpinner />}>
+                                    <SoundsQa />
+                                </Suspense>
+                            }
+                        />
+                    )}
+                    {LooksQa && (
+                        <Route
+                            path="/qa/looks"
+                            element={
+                                <Suspense fallback={<LoadingSpinner />}>
+                                    <LooksQa />
+                                </Suspense>
+                            }
+                        />
+                    )}
+                    {ResultQa && (
+                        <Route
+                            path="/qa/match-result"
+                            element={
+                                <Suspense fallback={<LoadingSpinner />}>
+                                    <ResultQa />
+                                </Suspense>
+                            }
+                        />
+                    )}
+                    {RecruitQa && (
+                        <Route
+                            path="/qa/recruitment"
+                            element={
+                                <Suspense fallback={<LoadingSpinner />}>
+                                    <RecruitQa />
+                                </Suspense>
+                            }
+                        />
+                    )}
+                    {FindQa && (
+                        <Route
+                            path="/qa/find"
+                            element={
+                                <Suspense fallback={<LoadingSpinner />}>
+                                    <FindQa />
+                                </Suspense>
+                            }
+                        />
+                    )}
+                    {RankedQa && (
+                        <Route
+                            path="/qa/ranked"
+                            element={
+                                <Suspense fallback={<LoadingSpinner />}>
+                                    <RankedQa />
+                                </Suspense>
+                            }
+                        />
+                    )}
+                    {NameQa && (
+                        <Route
+                            path="/qa/name"
+                            element={
+                                <Suspense fallback={<LoadingSpinner />}>
+                                    <NameQa />
+                                </Suspense>
+                            }
+                        />
+                    )}
+                    {FriendlyQa && (
+                        <Route
+                            path="/qa/friendly"
+                            element={
+                                <Suspense fallback={<LoadingSpinner />}>
+                                    <FriendlyQa />
+                                </Suspense>
+                            }
+                        />
+                    )}
+                    <Route
+                        path="/watch"
+                        element={<Navigate to={playRoute("spectate")} replace />}
+                    />
+                    <Route
+                        path="/watch/:gameId"
+                        element={
+                            <Suspense fallback={<LoadingSpinner />}>
+                                <ChainWatch />
+                            </Suspense>
+                        }
+                    />
+                    <Route
+                        path="/leaderboard"
+                        element={
+                            <Suspense fallback={<LoadingSpinner />}>
+                                <Leaderboard />
+                            </Suspense>
+                        }
+                    />
+                    <Route path="/squad" element={<Navigate to="/headquarters" replace />} />
+                    <Route path="/barracks" element={<Navigate to="/headquarters" replace />} />
+                </Routes>
+            </IntroHelp>
             <MenuMusic />
             <TransactionSender />
             <FundsOnSignIn />

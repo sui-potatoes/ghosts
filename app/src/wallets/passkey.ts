@@ -12,7 +12,6 @@
 import type { ClientWithCoreApi, WalletInitializer } from "@mysten/dapp-kit-core";
 import {
     BrowserPasskeyProvider,
-    findCommonPublicKey,
     PasskeyKeypair,
     type BrowserPasswordProviderOptions,
 } from "@mysten/sui/keypairs/passkey";
@@ -45,6 +44,7 @@ import {
 } from "@mysten/wallet-standard";
 
 import { NETWORK } from "../constants";
+import { recoverPasskeyKey } from "./passkey-recover";
 import { passkeySlot } from "./passkey-store";
 
 // === Persistence ===
@@ -345,22 +345,15 @@ export async function createPasskey(attachment: Attachment): Promise<PasskeyKeyp
 }
 
 /**
- * Recover a passkey created earlier on this origin whose public key is not stored
- * here (new device, cleared storage). Two signatures over distinct messages each
- * yield up to four candidate P-256 keys; the intersection is the real one.
+ * Use a passkey created earlier on this origin whose public key is not stored
+ * here (another browser, cleared storage). Two prompts: the browser's passkey
+ * picker, then a confirmation of the picked one (`passkey-recover.ts`). The
+ * credential id is kept, so later signatures go straight to that passkey.
  */
 export async function recoverPasskey(): Promise<PasskeyKeypair> {
     const provider = makePasskeyProvider("any");
-    const first = await PasskeyKeypair.signAndRecover(
-        provider,
-        new TextEncoder().encode("ghosts passkey recovery #1"),
-    );
-    const second = await PasskeyKeypair.signAndRecover(
-        provider,
-        new TextEncoder().encode("ghosts passkey recovery #2"),
-    );
-    const publicKey = findCommonPublicKey(first, second);
-    const keypair = new PasskeyKeypair(publicKey.toRawBytes(), provider);
+    const { publicKey, credentialId } = await recoverPasskeyKey(provider);
+    const keypair = new PasskeyKeypair(publicKey, provider, credentialId);
     persist(keypair);
     getPasskeyWallet().setKeypair(keypair);
     return keypair;

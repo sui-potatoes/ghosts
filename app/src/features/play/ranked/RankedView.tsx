@@ -13,6 +13,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 
 import {
     ActionRow,
+    Credits,
     EmptyState,
     FocusCommandBar,
     FocusRoot,
@@ -27,6 +28,9 @@ import {
     type Command,
 } from "../../../ui";
 import { sizeOpen, squadSize, type Issue, type Loadout, type Mode } from "../economy";
+import { usePlayNav } from "../nav";
+import { rankOf } from "../rank";
+import { RankStanding } from "../RankBadge";
 import type { Standing } from "../rating";
 import {
     cr,
@@ -40,6 +44,7 @@ import {
     tierNotice,
     type Saved,
 } from "./model";
+import { PresetStep, rememberedSquad, rememberSquad } from "./PresetStep";
 import { clock, findAction, searchCard, type RankedSearchState, type SearchCard } from "./search";
 import { SquadBuilder } from "./SquadBuilder";
 import "./ranked.css";
@@ -109,6 +114,7 @@ export function RankedView({
     searchMode?: Mode | null;
 }) {
     const glyphs = useGlyphSet();
+    const nav = usePlayNav("ranked");
     const tier = standing.tier;
     const rating = standing.standing;
 
@@ -117,6 +123,16 @@ export function RankedView({
     const chosen = searchMode ?? screen.mode;
     const mode: Mode = sizeOpen(chosen) || searchMode ? chosen : "3x3";
     const budget = standing.budgets[mode];
+    // The preset step comes first while no squad is remembered for the size.
+    const [step, setStep] = useState<"presets" | "builder">(() =>
+        searchMode || rememberedSquad(mode) ? "builder" : "presets",
+    );
+    // Reached from the builder: Back returns to it.
+    const [fromBuilder, setFromBuilder] = useState(false);
+    const openPresets = () => {
+        setFromBuilder(true);
+        setStep("presets");
+    };
     const [squad, setSquad] = useState<BuiltSquad | null>(null);
     const seen = { tier: tier.id, name: tier.name, budget };
     // Said once, on arrival, when the tier changed since the last visit.
@@ -131,7 +147,9 @@ export function RankedView({
     }, [mode]);
 
     const pickMode = (to: Mode) => {
-        if (to !== mode) setScreen((s) => ({ ...s, mode: to }));
+        if (to === mode) return;
+        setScreen((s) => ({ ...s, mode: to }));
+        if (!rememberedSquad(to)) openPresets();
     };
 
     const issues = squad?.issues ?? [];
@@ -149,8 +167,13 @@ export function RankedView({
     };
     const action = findAction(full, gate);
     const card = searchCard(full);
+    // A search shows over the builder: once one has been up, closing it stays there.
+    const searching = !!card;
+    useEffect(() => {
+        if (searching) setStep("builder");
+    }, [searching]);
 
-    const back: Command = { action: "back", label: "Back", run: ops.leave };
+    const back: Command = { action: "back", label: "Menu", run: ops.leave };
 
     const sizes = (
         <div className="grk-sizes">
@@ -164,7 +187,15 @@ export function RankedView({
                         instant={open}
                         name={`Ranked ${size}`}
                         kind={`${squadSize(size)} units a side`}
-                        tag={open ? `${cr(standing.budgets[size])} budget` : "No level"}
+                        tag={
+                            open ? (
+                                <>
+                                    <Credits amount={standing.budgets[size]} /> budget
+                                </>
+                            ) : (
+                                "No level"
+                            )
+                        }
                         tagTone={!open ? "dim" : size === mode ? "accent" : "default"}
                         selected={size === mode}
                         title={`Ranked ${size}`}
@@ -189,6 +220,23 @@ export function RankedView({
                     />
                 );
             })}
+            <ActionRow
+                id="squad-presets"
+                group="side"
+                label="Squad presets"
+                title="Squad presets"
+                hint="Start over from Balanced, Assault, Marksmen or Bulwark"
+                instant
+                commands={[
+                    {
+                        action: "confirm",
+                        label: "Presets",
+                        tone: "primary",
+                        deny: card ? "Searching for an opponent" : undefined,
+                        run: openPresets,
+                    },
+                ]}
+            />
             {notice && <p className="gui-note grk-notice">{notice}</p>}
         </div>
     );
@@ -221,10 +269,11 @@ export function RankedView({
     // Signed out there is nothing to build for: the screen opens on the way in.
     if (!state.signedIn)
         return (
-            <FocusRoot back={back}>
+            <FocusRoot back={back} onSection={nav.onSection}>
                 <ScreenFrame
-                    location={["Play", "Ranked"]}
+                    location={nav.location}
                     onLocation={ops.leave}
+                    siblings={nav.siblings}
                     status={<StatusChip label="Match" value="Sign in" />}
                     columns="minmax(0, 480px)"
                     commands={<FocusCommandBar glyphs={glyphs} />}
@@ -262,17 +311,20 @@ export function RankedView({
               : null;
 
     return (
-        <FocusRoot back={back}>
+        <FocusRoot back={back} onSection={nav.onSection}>
             <ScreenFrame
-                location={["Play", "Ranked"]}
+                location={nav.location}
                 onLocation={ops.leave}
+                siblings={nav.siblings}
                 status={
                     <>
                         {searchingChip && (
                             <StatusChip label="Match" value={searchingChip} state="live" />
                         )}
-                        <StatusChip label="Rating" value={String(standing.rating)} />
-                        <StatusChip label="Rank" value={tier.name} />
+                        <StatusChip
+                            label="Rank"
+                            value={<RankStanding rank={rankOf(standing.rating, standing.games)} />}
+                        />
                         {standing.placementLeft > 0 && state.signedIn && (
                             <StatusChip
                                 label="Placement"
@@ -284,34 +336,51 @@ export function RankedView({
                 columns="minmax(0, 1fr)"
                 commands={<FocusCommandBar glyphs={glyphs} />}
             >
-                <SquadBuilder
-                    mode={mode}
-                    budget={budget}
-                    rating={rating}
-                    storageKey={STORE_KEY}
-                    onChange={(units, found, labels) => setSquad({ units, issues: found, labels })}
-                    aside={sizes}
-                    action={find}
-                    // A search on arrival (a reload, back from the menu) takes the cursor.
-                    autoFocus={!card}
-                    searching={!!card && card.phase !== "refused" && card.phase !== "expired"}
-                    stageOverlay={
-                        card && (
-                            <SearchOverlay
-                                card={card}
-                                onBack={() =>
-                                    card.phase === "searching" || card.phase === "timeout"
-                                        ? ops.cancel()
-                                        : ops.close()
-                                }
-                                onPrimary={() => {
-                                    ops.close();
-                                    if (squad && !action.deny) ops.find(mode, squad);
-                                }}
-                            />
-                        )
-                    }
-                />
+                {step === "presets" && !card ? (
+                    <PresetStep
+                        rating={rating}
+                        mode={mode}
+                        budget={budget}
+                        tierName={tier.name}
+                        onPick={(units) => {
+                            rememberSquad(mode, units);
+                            setFromBuilder(false);
+                            setStep("builder");
+                        }}
+                        onBack={fromBuilder ? () => setStep("builder") : undefined}
+                    />
+                ) : (
+                    <SquadBuilder
+                        mode={mode}
+                        budget={budget}
+                        rating={rating}
+                        storageKey={STORE_KEY}
+                        onChange={(units, found, labels) =>
+                            setSquad({ units, issues: found, labels })
+                        }
+                        aside={sizes}
+                        action={find}
+                        // A search on arrival (a reload, back from the menu) takes the cursor.
+                        autoFocus={!card}
+                        searching={!!card && card.phase !== "refused" && card.phase !== "expired"}
+                        stageOverlay={
+                            card && (
+                                <SearchOverlay
+                                    card={card}
+                                    onBack={() =>
+                                        card.phase === "searching" || card.phase === "timeout"
+                                            ? ops.cancel()
+                                            : ops.close()
+                                    }
+                                    onPrimary={() => {
+                                        ops.close();
+                                        if (squad && !action.deny) ops.find(mode, squad);
+                                    }}
+                                />
+                            )
+                        }
+                    />
+                )}
             </ScreenFrame>
         </FocusRoot>
     );

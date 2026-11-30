@@ -25,6 +25,7 @@ import {
     STALE_PLAYING_MS,
 } from "../../../chain/watch-layout.ts";
 import { TIERS } from "../../play/economy/index.ts";
+import { tierNameOf } from "../../play/rank.ts";
 import { kindOf, reasonOf } from "./phrases.ts";
 import type { RecentGame } from "./recent.ts";
 
@@ -52,6 +53,8 @@ export function listedBy(calls: readonly string[]): boolean {
 export interface PlayerLine {
     name: string;
     rating: number | null;
+    /** Finished ranked games, for the placement floor; absent, the rating alone gives the rank. */
+    games?: number;
 }
 
 /** What the player's own HUD calls the turn in play: both sides' goes in a round share it. */
@@ -64,13 +67,13 @@ export const tierName = (tier: number) => TIERS[tier]?.name ?? `Rank ${tier + 1}
 
 /**
  * A game's mode in words: "Ranked 3x3 · Contractor" (squad size a side, and the tier
- * it was played at), "Friendly 3x3", or "Contract" (owned recruits from the queue).
+ * it was played at), "Friendly 3x3", or "Squad match" (owned recruits from the queue).
  */
 export function modeText(game: Pick<ChainGame, "mode">): string {
     const ranked = rankedOf(game);
     if (ranked) return `Ranked ${ranked.size}x${ranked.size} · ${tierName(ranked.tier)}`;
     const size = friendlySize(game);
-    return size === null ? "Contract" : `Friendly ${size}x${size}`;
+    return size === null ? "Squad match" : `Friendly ${size}x${size}`;
 }
 
 export interface LiveRow {
@@ -92,13 +95,13 @@ export function liveRow(
     const where = deploying
         ? "Deploying squads"
         : `Turn ${two(roundOf(game))} · ${players[activeSide(game)]?.name ?? "A player"} to move`;
-    const rating = (p: PlayerLine) =>
-        p.rating === null ? `${p.name}, no rating` : `${p.name} rating ${p.rating}`;
+    const ranked = (p: PlayerLine) =>
+        p.rating === null ? p.name : `${p.name}, ${tierNameOf(p.rating, p.games)}`;
     return {
         id,
         name: `${a.name} vs ${b.name}`,
         kind: `${modeText(game)} · ${where}`,
-        hint: `${rating(a)} · ${rating(b)}`,
+        hint: `${ranked(a)} · ${ranked(b)}`,
         tag: deploying ? "Starting" : "Live",
     };
 }

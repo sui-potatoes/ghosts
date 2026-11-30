@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { tabsFor } from "../src/features/settings/model.ts";
+import { actionOf, ACTIONS, DEFAULT_BINDINGS } from "../src/settings/keys.ts";
 import { barModel } from "../src/ui/bar-model.ts";
 import { glyphView } from "../src/ui/glyph-model.ts";
 import {
@@ -847,4 +848,64 @@ test("on touch every other command stays, in the same slots", () => {
 test("a finger has no key rebinding: the Controls tab is left out on touch", () => {
     assert.ok(tabsFor(false).some((t) => t.id === "controls"));
     assert.ok(!tabsFor(true).some((t) => t.id === "controls"));
+});
+
+test("the screen's Help runs from anywhere, waits behind a prompt and presses no row", () => {
+    const s = store();
+    add(s, "a", "list", box(0, 0));
+    let asked = 0;
+    const help: Command = { action: "help", label: "Help", run: () => asked++ };
+    assert.equal(s.command("help"), undefined);
+    assert.equal(s.invoke("help"), false);
+    assert.equal(s.setHelp(help), true);
+    assert.equal(s.setHelp(help), false);
+    assert.equal(s.command("help"), help);
+    assert.equal(s.invoke("help"), true);
+    assert.equal(asked, 1);
+    // Pressed in the bar, not on the focused row.
+    assert.equal(s.pulse?.action, "help");
+    assert.notEqual(s.pulse?.id, "a");
+    // A picker leaves it in reach; a prompt holds it until answered.
+    s.pushScope("picker", back);
+    assert.equal(s.command("help"), help);
+    s.popScope("picker");
+    s.pushScope("prompt", back, true);
+    assert.equal(s.command("help"), undefined);
+    assert.equal(s.invoke("help"), false);
+    assert.equal(asked, 1);
+    s.popScope("prompt");
+    assert.equal(s.setHelp(undefined), true);
+    assert.equal(s.command("help"), undefined);
+});
+
+test("the bar puts the screen's Help first, before Reset and Confirm, on every input", () => {
+    const commands: Command[] = [
+        { action: "confirm", label: "Open" },
+        { action: "reset", label: "Remove" },
+        { action: "help", label: "Help" },
+    ];
+    for (const set of ["keys", "none", "xbox"] as const)
+        assert.deepEqual(
+            barModel(commands, back, set).slots.map((c) => c.action),
+            ["help", "reset", "confirm"],
+            set,
+        );
+    assert.deepEqual(
+        glyphView("help", "xbox", [], (k) => k),
+        {
+            shape: "face",
+            text: "Y",
+            face: "y",
+            pad: "xbox",
+        },
+    );
+    assert.deepEqual(glyphView("help", "keys", ["h"], (k) => k.toUpperCase())?.text, "H");
+});
+
+test("Help has its own menu key, shared with no other menu action", () => {
+    const key = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false };
+    assert.equal(actionOf({ ...key, key: "h" }, DEFAULT_BINDINGS), "help");
+    assert.equal(actionOf({ ...key, key: "H", shiftKey: true }, DEFAULT_BINDINGS), "help");
+    const keys = ACTIONS.flatMap((a) => DEFAULT_BINDINGS[a]);
+    assert.equal(new Set(keys).size, keys.length);
 });

@@ -80,10 +80,9 @@ function Title() {
                 case "play":
                     if (match.playing) return navigate("/match");
                     if (match.lobby) return navigate("/play/friendly");
-                    if (match.searching)
-                        return navigate(
-                            match.searching.kind === "stakes" ? "/play/contract" : "/play/ranked",
-                        );
+                    // A search left over from the retired contract queue is shown,
+                    // and cancelled, from the ranked screen's match chip.
+                    if (match.searching) return navigate("/play/ranked");
                     return navigate("/play");
                 case "sign-in":
                     return requestSignIn();

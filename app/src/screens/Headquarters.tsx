@@ -21,6 +21,7 @@ import {
     fetchAccountId,
     hireRecruitsTx,
     issueTx,
+    requisitionEquipTx,
     unequipArmorTx,
     unequipUtilityTx,
     unequipWeaponTx,
@@ -34,6 +35,7 @@ import {
     type HqOps,
 } from "../features/headquarters/squad/HeadquartersView";
 import { useHeadquarters } from "../features/headquarters/useHeadquarters";
+import { accountRank } from "../features/play/rank";
 import { requestSignIn } from "../signIn";
 
 export default function Headquarters() {
@@ -74,6 +76,8 @@ export default function Headquarters() {
             run((acc) => equipUtilityTx(acc, recruitId, utilityId, replaceId)),
         unequipUtility: (recruitId, utilityId) =>
             run((acc) => unequipUtilityTx(acc, recruitId, utilityId)),
+        requisition: (recruitId, order, replaceId) =>
+            run((acc) => requisitionEquipTx(acc, recruitId, order, replaceId)),
         dismiss: (recruitId) => run((acc) => dismissRecruitTx(acc, recruitId)),
         saveLooks: (edits) => run((acc) => editRecruitsTx(acc, edits)),
         signIn: requestSignIn,
@@ -82,7 +86,7 @@ export default function Headquarters() {
     const data: HqData = {
         gate: gateKind,
         accountId: id,
-        rating: account.data?.rating.rating,
+        rank: account.data ? accountRank(account.data) : undefined,
         slots,
         onFile,
         storage: { weapons: armory.weapons, armors: armory.armors, utilities: armory.utilities },

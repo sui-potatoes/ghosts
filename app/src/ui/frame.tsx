@@ -138,8 +138,26 @@ type SiblingProps = {
 /** The breadcrumb's last step as a switch between sibling sections. */
 function Siblings({ sections, active, onSelect, glyphs }: SiblingProps) {
     const store = useFocusStore();
+    const strip = useRef<HTMLElement>(null);
+    // On a phone the switch slides sideways: keep the active section in view,
+    // also when the status chips beside it fill in and narrow it.
+    useEffect(() => {
+        const s = strip.current;
+        if (!s) return;
+        const center = () => {
+            const here = s.querySelector<HTMLElement>("[data-here]");
+            if (!here || s.scrollWidth <= s.clientWidth) return;
+            const t = here.getBoundingClientRect();
+            const r = s.getBoundingClientRect();
+            s.scrollLeft += t.left - r.left - (r.width - t.width) / 2;
+        };
+        center();
+        const observer = new ResizeObserver(center);
+        observer.observe(s);
+        return () => observer.disconnect();
+    }, [active]);
     return (
-        <span className="gui-siblings">
+        <span ref={strip} className="gui-siblings">
             <Glyph action="prev-section" set={glyphs} />
             {sections.map((section, i) => (
                 <span key={section.id} className="gui-sibling-wrap">

@@ -115,7 +115,7 @@ function nameOf(client: Client, owner: string): Promise<string | null> {
     return name;
 }
 
-/** The players behind `Account` ids, in order: names and ratings as the match screen shows them. */
+/** The players behind `Account` ids, in order: names, ratings and ranked games for their rank. */
 export async function fetchPlayers(
     client: Client,
     accountIds: readonly string[],
@@ -132,7 +132,14 @@ export async function fetchPlayers(
                 return { accountId, owner: null, name: "A player", rating: null };
             const account = Account.parse(object.content);
             const name = (await nameOf(client, account.owner)) ?? defaultName(account.owner);
-            return { accountId, owner: account.owner, name, rating: Number(account.rating.rating) };
+            const { wins, losses, draws } = account.score;
+            return {
+                accountId,
+                owner: account.owner,
+                name,
+                rating: Number(account.rating.rating),
+                games: Number(wins) + Number(losses) + Number(draws),
+            };
         }),
     );
 }
@@ -456,7 +463,7 @@ export function useYourGames(accountId: string | null | undefined, owner: string
 /** A game opened for the viewer. */
 /** What the match card and the Explorer link say about a game beyond its events. */
 export interface WatchFacts {
-    /** "Ranked 3x3 · Contractor", "Friendly 3x3" or "Contract". */
+    /** "Ranked 3x3 · Contractor", "Friendly 3x3" or "Squad match". */
     mode: string;
     /** The level's name. */
     level: string;

@@ -19,7 +19,8 @@ export type Action =
     | "next-tab"
     | "prev-section"
     | "next-section"
-    | "reset";
+    | "reset"
+    | "help";
 
 export type Bindings = Record<Action, string[]>;
 
@@ -35,6 +36,7 @@ export const ACTIONS: Action[] = [
     "prev-section",
     "next-section",
     "reset",
+    "help",
 ];
 
 export const ACTION_LABELS: Record<Action, string> = {
@@ -49,6 +51,7 @@ export const ACTION_LABELS: Record<Action, string> = {
     "prev-section": "Previous section of the list",
     "next-section": "Next section of the list",
     reset: "Reset the focused setting",
+    help: "Show how the current screen works",
 };
 
 export const DEFAULT_BINDINGS: Bindings = {
@@ -63,6 +66,7 @@ export const DEFAULT_BINDINGS: Bindings = {
     "prev-section": ["PageUp"],
     "next-section": ["PageDown"],
     reset: ["r"],
+    help: ["h"],
 };
 
 type KeyLike = {

@@ -63,7 +63,7 @@ export function demoDebriefOf(
             `${two(report.turns)} turns · ${report.survivors} / ${report.recruits.length} returned${lost ? ` · ${lost} lost` : ""}`,
         ],
         opponent: null,
-        rating: null,
+        rank: null,
         plates,
         replacement: null,
     };

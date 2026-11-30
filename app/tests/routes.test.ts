@@ -16,7 +16,9 @@ test("every screen's parent is the menu; the menu has none", () => {
     ])
         assert.equal(parentOf(p), "/");
     assert.equal(parentOf("/play"), "/");
-    assert.equal(parentOf("/play/ranked"), "/play");
+    for (const p of ["/play/training", "/play/ranked", "/play/friendly", "/play/spectate"])
+        assert.equal(parentOf(p), "/");
+    assert.equal(parentOf("/watch/0x1"), "/play/spectate");
     assert.equal(parentOf("/"), null);
 });
 

@@ -83,6 +83,11 @@ export default function Screen() {
   `useBack` and open above the screen still close first. `onTab` gets the
   bumpers / Q·E, `onSection` the triggers / PgUp·PgDn; both only while no
   scope is stacked.
+- Help: the shell wraps the routes in `ScreenHelp` (`features/intro/store.ts`,
+  `IntroHelp`), so every unpinned `FocusRoot` on a screen with a first-visit
+  intro offers Help first in the bar, on the help key (H) and pad Y; it opens
+  that intro again. It waits while a modal scope (a prompt) is open. Screens
+  do nothing to get it; shell dialogs and pinned roots never show it.
 - `ScreenFrame` must be inside `FocusRoot`. It draws the header (breadcrumb,
   optional `siblings` sections, `tabs`, `status` chips), the body grid, the
   bar, the cursor and the command list. Root class `.gui` (+ `.ui-zoom` for
@@ -98,7 +103,7 @@ re-enters), `title`/`hint` (what the bar says) and `commands`:
 
 ```ts
 type Command = {
-    action: "confirm" | "reset" | "back" | "nav";
+    action: "confirm" | "reset" | "back" | "nav" | "help";
     label: string;
     short?: string; // inline chip label
     tone?: "primary" | "danger";

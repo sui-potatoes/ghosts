@@ -12,6 +12,7 @@
 
 import type { LeaderAccount } from "../../chain/leaderboard.ts";
 import type { Command } from "../../ui/focus-store.ts";
+import { bandProgress } from "../play/rank.ts";
 
 /** A tier as the live `Rules` have it, named the way the game names it. */
 export type TierBand = { name: string; min: number };
@@ -26,6 +27,8 @@ export type LeaderRow = NamedAccount & {
     rank: number;
     /** Index into the tiers. */
     tier: number;
+    /** 0 to 1 through the tier toward the next one; null in the top tier. */
+    progress: number | null;
     /** The signed-in player's own row. */
     own: boolean;
 };
@@ -63,12 +66,18 @@ export function rankRows(
     return accounts
         .filter((a) => a.games > 0)
         .sort(compareRows)
-        .map((a, i) => ({
-            ...a,
-            rank: i + 1,
-            tier: displayedTier(tiers, placement, a.rating, a.games),
-            own: !!ownAccountId && a.accountId === ownAccountId,
-        }));
+        .map((a, i) => {
+            const tier = displayedTier(tiers, placement, a.rating, a.games);
+            // Measured from the tier's floor while placing lifts the player into it.
+            const at = Math.max(a.rating, a.games < placement.games ? (tiers[tier]?.min ?? 0) : 0);
+            return {
+                ...a,
+                rank: i + 1,
+                tier,
+                progress: tiers.length ? bandProgress(tiers, tier, at) : null,
+                own: !!ownAccountId && a.accountId === ownAccountId,
+            };
+        });
 }
 
 export type Distribution = {
@@ -105,9 +114,17 @@ export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 
 export const recordText = (r: { wins: number; losses: number; draws: number }) =>
     `${r.wins} won · ${r.losses} lost · ${r.draws} drawn`;
 
-/** `Rank 4 · Contractor · Rating 1522`: the bar's line for a row. */
+/** `40% to Operative`, or `Top rank` in the highest tier. */
+export const rowProgress = (row: LeaderRow, tiers: readonly TierBand[]) => {
+    const next = tiers[row.tier + 1];
+    return next && row.progress !== null
+        ? `${Math.floor(row.progress * 100)}% to ${next.name}`
+        : "Top rank";
+};
+
+/** `Place 4 · Contractor · 40% to Operative · 12 ranked matches`: the bar's line for a row. */
 export const rowHint = (row: LeaderRow, tiers: readonly TierBand[]) =>
-    `Rank ${row.rank} · ${tiers[row.tier]?.name ?? ""} · Rating ${row.rating} · ${plural(row.games, "ranked match", "ranked matches")}`;
+    `Place ${row.rank} · ${tiers[row.tier]?.name ?? ""} · ${rowProgress(row, tiers)} · ${plural(row.games, "ranked match", "ranked matches")}`;
 
 /** What the line above the table says to the player; null until the table is read. */
 export type OwnLine =

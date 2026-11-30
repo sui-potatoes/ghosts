@@ -112,7 +112,7 @@ test("`check_squad` in its order: size, then unit by unit unknown and locked, th
     assert.deepEqual(
         checkSquad(RULES, 3, 0, squad),
         { ok: false, code: 2, unit: 1 },
-        "rifle-2 at Rookie",
+        "rifle-2 at Freelancer",
     );
     assert.deepEqual(checkSquad(RULES, 3, 1, new Uint8Array()), { ok: false, code: 0 });
     assert.deepEqual(checkSquad(RULES, 3, 1, unhex("010100")), { ok: false, code: 0 });
@@ -333,8 +333,8 @@ test("every refusal of a ranked search, a reveal or a reset in plain words", () 
     assert.equal(line("rules", 5), "No level for this size yet");
     assert.equal(line("ghosts", 9), "Suspended");
     assert.equal(line("ghosts", 6), "You are already searching or in a match");
-    assert.equal(line("account", 10), "Only a rating above 1500 can be reset");
-    assert.equal(line("account", 12), "The rating was reset recently");
+    assert.equal(line("account", 10), "Nothing to reset: no progress past where new players start");
+    assert.equal(line("account", 12), "The rank was reset recently");
     assert.equal(line("matchmaker", 1), null);
     for (const module of ["rules", "ghosts", "account"])
         for (let code = 0; code < 40; code++) {

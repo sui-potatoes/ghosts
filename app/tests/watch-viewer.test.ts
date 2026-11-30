@@ -461,9 +461,9 @@ test("a finished game puts its banner first: Watch replay, then Leave, above the
     );
 });
 
-test("Back from a game in the viewer goes to the watch screen, and from there to the menu", () => {
-    assert.equal(parentOf(`/watch/0x${"a".repeat(64)}`), "/watch");
-    assert.equal(parentOf("/watch"), "/");
+test("Back from a game in the viewer goes to Play's Spectate, and from there to the menu", () => {
+    assert.equal(parentOf(`/watch/0x${"a".repeat(64)}`), "/play/spectate");
+    assert.equal(parentOf("/play/spectate"), "/");
 });
 
 // === Spectator menu ===

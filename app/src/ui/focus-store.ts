@@ -19,9 +19,10 @@ import { HoldMachine } from "./tactile-model.ts";
 /**
  * The actions a focused thing can answer; directions and tabs belong to the
  * screen. `nav` is display-only: it names what the directions do while a
- * target holds them (a stage rotating, a stepper stepping).
+ * target holds them (a stage rotating, a stepper stepping). `help` is the
+ * screen's own (`setHelp`): its instructions again, wherever the cursor is.
  */
-export type CommandAction = "nav" | "confirm" | "reset" | "back";
+export type CommandAction = "nav" | "confirm" | "reset" | "back" | "help";
 
 export type Command = {
     action: CommandAction;
@@ -242,6 +243,18 @@ export class FocusStore {
 
     setRootBack(back: Command) {
         this.scopes[0].back = back;
+    }
+
+    private help: Command | undefined;
+
+    /**
+     * The screen's Help: in the bar and on its key while no modal scope (a
+     * prompt) is open. True when it changed, so the bar should redraw.
+     */
+    setHelp(help: Command | undefined): boolean {
+        const changed = !this.help !== !help || this.help?.label !== help?.label;
+        this.help = help;
+        return changed;
     }
 
     node(id: string | null): FocusNode | undefined {
@@ -560,6 +573,7 @@ export class FocusStore {
     command(action: CommandAction): Command | undefined {
         const own = this.node(this.focused)?.commands.find((c) => c.action === action);
         if (own) return own;
+        if (action === "help") return this.blocked ? undefined : this.help;
         return action === "back" ? this.scope.back : undefined;
     }
 
@@ -603,7 +617,8 @@ export class FocusStore {
      * `hold` command only starts its hold here; `holdFrame` completes it.
      */
     run(command: Command, target?: string | null, now = performance.now()) {
-        const id = target ?? this.focused ?? "";
+        // Help is the screen's, not the focused target's: no row is pressed by it.
+        const id = command.action === "help" ? "" : (target ?? this.focused ?? "");
         const el = this.node(id)?.el ?? null;
         if (command.deny) {
             this.sounds.deny?.(el);

@@ -26,8 +26,8 @@ type CommandBarProps = {
 
 /**
  * The bottom edge: the commands for whatever the cursor is on, each with its
- * glyph, in fixed slots — Reset, then Confirm (the primary, heaviest), then
- * Back behind a rule, always last. Every command is also a click target, so
+ * glyph, in fixed slots — the screen's Help, Reset, then Confirm (the
+ * primary, heaviest), then Back behind a rule, always last. Every command is also a click target, so
  * the mouse reaches the same actions the pad does.
  */
 export function CommandBar({
@@ -139,6 +139,9 @@ export function barOf(store: FocusStore) {
             ? { ...c, label: `${c.label} \u00b7 ${subject.title}` }
             : c,
     );
+    // The screen's Help rides along with whatever the cursor is on.
+    const help = store.command("help");
+    if (help && !commands.some((c) => c.action === "help")) commands.push(help);
     return { title: node?.title, hint: node?.hint, commands, target: subjectId };
 }
 

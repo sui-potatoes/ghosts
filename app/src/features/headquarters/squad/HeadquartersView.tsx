@@ -32,7 +32,6 @@ import {
     ListRow,
     Panel,
     Prompt,
-    Rolling,
     StagePanel,
     StatusChip,
     Tabs,
@@ -42,7 +41,9 @@ import {
     type Command,
     type TabDef,
 } from "../../../ui";
+import { RankStanding } from "../../play/RankBadge";
 import { useRecruitPortraits } from "../../squad/useRecruitPortraits";
+import { SUPPLY } from "../armory/model";
 import { useEquipmentImages } from "../equipmentImages";
 import {
     HqFrame,
@@ -79,7 +80,7 @@ import { utilityStats, weaponName } from "./gear";
 import { GearPicker, LoadoutRows } from "./Loadout";
 import { Offstage, Portrait, RankMark, SquadStats } from "./parts";
 import { Recruitment } from "./Recruitment";
-import { hireOffer, holdingRifle, type GearSlot } from "./rules";
+import { hireOffer, holdingRifle, SUPPLY_TAB, supplyIdOf, type GearSlot } from "./rules";
 import type { HqData, HqOps } from "./types";
 import "./squad.css";
 
@@ -242,18 +243,8 @@ export function HeadquartersView({ data, ops }: { data: HqData; ops: HqOps }) {
                     />
                 )
             )}
-            {mode === "squad" && data.rating !== undefined && (
-                <StatusChip
-                    label="Rating"
-                    value={
-                        typeof data.rating === "number" ? (
-                            <Rolling value={data.rating} />
-                        ) : (
-                            data.rating
-                        )
-                    }
-                    state="idle"
-                />
+            {mode === "squad" && data.rank && (
+                <StatusChip label="Rank" value={<RankStanding rank={data.rank} />} state="idle" />
             )}
         </>
     );
@@ -499,6 +490,17 @@ function Squad(props: SquadProps) {
                 : picker === "armor"
                   ? { ...r, equipment: { ...r.equipment, armor: null } }
                   : holdingRifle(r, null, skins);
+        // A supply line: the catalog model, factory finish, no mods.
+        const supplied = supplyIdOf(candidate);
+        if (supplied) {
+            const model = SUPPLY[SUPPLY_TAB[picker]].find((e) => e.id === supplied)?.model;
+            if (!model) return r;
+            return picker === "primary"
+                ? holdingRifle(r, { id: candidate, model, attachments: {} }, skins)
+                : picker === "armor"
+                  ? { ...r, equipment: { ...r.equipment, armor: model } }
+                  : { ...r, equipment: { ...r.equipment, utility: model } };
+        }
         const s = data.storage;
         if (picker === "primary") {
             const w = s.weapons.find((x) => x.objectId === candidate);
@@ -713,7 +715,6 @@ function Squad(props: SquadProps) {
                         images={images}
                         write={write}
                         ops={ops}
-                        toArmory={() => props.toArmory()}
                         onClose={() => setPicker(null)}
                     />
                 ) : (

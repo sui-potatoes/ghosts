@@ -13,6 +13,7 @@ export {
     FocusScope,
     FocusStore,
     headerClick,
+    ScreenHelp,
     useFocusable,
     useFocusState,
     useFocusStore,
@@ -21,6 +22,8 @@ export {
     type Dir,
     type Pulse,
 } from "./focus";
+export { CreditMark, Credits } from "./Credits";
+export { CREDIT_MARK, creditsDelta, creditsLabel, creditsText } from "./credits-model";
 export { ScreenFrame, StatusChip, Tabs, type TabDef } from "./frame";
 export { GridPicker, type GridOption } from "./GridPicker";
 export { Glyph, useGlyphSet, type GlyphSet } from "./glyphs";

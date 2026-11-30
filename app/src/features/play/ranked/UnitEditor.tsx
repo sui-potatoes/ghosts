@@ -17,6 +17,7 @@ import { useLayoutEffect } from "react";
 
 import {
     ActionRow,
+    Credits,
     Eyebrow,
     FocusScope,
     List,
@@ -340,13 +341,17 @@ function OptionRow({
             name={option.name}
             kind={kind || undefined}
             tag={
-                option.current
-                    ? isType
-                        ? "Current"
-                        : "Equipped"
-                    : isType
-                      ? cr(option.price)
-                      : crDelta(option.delta)
+                option.current ? (
+                    isType ? (
+                        "Current"
+                    ) : (
+                        "Equipped"
+                    )
+                ) : isType ? (
+                    <Credits amount={option.price} />
+                ) : (
+                    <Credits amount={option.delta} signed />
+                )
             }
             tagTone={option.current ? "accent" : over ? "warn" : "default"}
             selected={option.current}
@@ -403,16 +408,34 @@ function Detail({
             <dl className="grk-detail-lines">
                 <div>
                     <dt>{option && option.group !== "preset" ? "Item price" : "Unit price"}</dt>
-                    <dd>{option ? cr(option.price) : unit ? cr(priceOf(unit)) : "—"}</dd>
+                    <dd>
+                        {option ? (
+                            <Credits amount={option.price} />
+                        ) : unit ? (
+                            <Credits amount={priceOf(unit)} />
+                        ) : (
+                            "—"
+                        )}
+                    </dd>
                 </div>
                 <div>
                     <dt>Change</dt>
-                    <dd>{option ? crDelta(option.delta) : "—"}</dd>
+                    <dd>{option ? <Credits amount={option.delta} signed /> : "—"}</dd>
                 </div>
                 <div data-tone={over ? "warn" : undefined}>
                     <dt>{option ? "After choice" : "Squad budget"}</dt>
                     <dd>
-                        {left === null ? "No limit" : over ? `${-left} cr over` : `${left} cr left`}
+                        {left === null ? (
+                            "No limit"
+                        ) : over ? (
+                            <>
+                                <Credits amount={-left} /> over
+                            </>
+                        ) : (
+                            <>
+                                <Credits amount={left} /> left
+                            </>
+                        )}
                     </dd>
                 </div>
             </dl>

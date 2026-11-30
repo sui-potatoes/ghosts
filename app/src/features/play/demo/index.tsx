@@ -6,8 +6,9 @@
  * pieces in `features/missions`): the operations queue, the situation board
  * locked on one of them, the briefing with the commit, and the status strip.
  * This file only maps the trainings onto missions (`missions.ts`) and deploys
- * to each one's route. No sign-in, no account. Back returns to Play; leaving
- * an operation returns here.
+ * to each one's route. No sign-in, no account. The Play sections switch in
+ * the header (`usePlayNav`); Back returns to the menu; leaving an operation
+ * returns here.
  */
 
 import { Suspense, use, useState } from "react";
@@ -37,18 +38,25 @@ import {
     type Readout,
 } from "../../missions";
 import { DEMO_SCENARIOS } from "../model";
+import { usePlayNav, type PlayNav } from "../nav";
 import { loadTrainingSource, trainingMissions, type TrainingSource } from "./missions";
 
 export function DemoScreen() {
     const leave = useGoUp();
     const glyphs = useGlyphSet();
-    const back: Command = { action: "back", label: "Back", run: leave };
+    const nav = usePlayNav("training");
+    const back: Command = { action: "back", label: "Menu", run: leave };
     // The board opens on the planet; the tabs (bumpers) switch to the site and back.
     const [view, setView] = useState<BoardView>("world");
     const step = () => setView((v) => (v === "world" ? "site" : "world"));
-    const frame = { location: ["Play", "Training"], onLocation: leave, columns: "minmax(0, 1fr)" };
+    const frame: FrameProps = {
+        location: nav.location,
+        onLocation: leave,
+        siblings: nav.siblings,
+        columns: "minmax(0, 1fr)",
+    };
     return (
-        <FocusRoot back={back} onTab={step}>
+        <FocusRoot back={back} onTab={step} onSection={nav.onSection}>
             <Suspense
                 fallback={
                     <ScreenFrame {...frame} commands={<FocusCommandBar glyphs={glyphs} />}>
@@ -72,7 +80,12 @@ export function DemoScreen() {
     );
 }
 
-type FrameProps = { location: string[]; onLocation: () => void; columns: string };
+type FrameProps = {
+    location: string[];
+    onLocation: () => void;
+    siblings: PlayNav["siblings"];
+    columns: string;
+};
 
 type ConsoleProps = {
     source: Promise<TrainingSource>;

@@ -19,6 +19,7 @@ import { createPortal } from "react-dom";
 
 import { useSettings } from "../../../settings/store";
 import {
+    Credits,
     Meter,
     Panel,
     Prompt,
@@ -352,11 +353,13 @@ export function SquadBuilder({
                 tone={over ? "warn" : undefined}
                 readout={
                     budget === null ? (
-                        <>{cr(spent)} · no limit</>
+                        <>
+                            <Credits amount={spent} /> · no limit
+                        </>
                     ) : (
                         <>
-                            {spent} of {cr(budget)} ·{" "}
-                            {over ? `${-left!} cr over` : `${left} cr left`}
+                            <Credits amount={spent} /> of <Credits amount={budget} /> ·{" "}
+                            <Credits amount={over ? -left! : left!} /> {over ? "over" : "left"}
                         </>
                     )
                 }
@@ -575,7 +578,7 @@ function BuilderPrompt({
                 title={`Delete ${prompt.type.name}?`}
                 lines={[
                     ["Equipment", gearText(prompt.type.loadout)],
-                    ["Price", cr(priceOf(prompt.type.loadout))],
+                    ["Price", <Credits amount={priceOf(prompt.type.loadout)} />],
                 ]}
                 confirm={{ label: "Delete", run: () => onDeleteType(prompt.type) }}
                 cancel={{ label: "Keep", run: close }}
@@ -606,7 +609,7 @@ function BuilderPrompt({
                   title: "Save this squad",
                   lines: [
                       ["Units", filled.map((u) => typeName(u, rating, mine)).join(" · ")],
-                      ["Cost", cr(squadCost(stands))],
+                      ["Cost", <Credits amount={squadCost(stands)} />],
                   ] as [string, ReactNode][],
                   confirm: "Save",
                   body: "Load it from the saved squads whenever it fits the budget",

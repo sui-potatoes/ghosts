@@ -216,7 +216,7 @@ export const rowOf = (rows: StackRow[], id: string) => rows.find((r) => r.ids.in
 
 /** The bits of a command the bench rules shape; the view's `Command` fits. */
 export interface BenchCommand {
-    action: "nav" | "confirm" | "reset" | "back";
+    action: "nav" | "confirm" | "reset" | "back" | "help";
     label: string;
     tone?: "primary" | "danger";
     deny?: string;

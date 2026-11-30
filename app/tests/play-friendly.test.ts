@@ -19,6 +19,7 @@ import {
     CODE_ALPHABET,
     CODE_LENGTH,
     formatCode,
+    FRIENDLY_ROUTE,
     gateOf,
     joinBlock,
     linkCode,
@@ -37,7 +38,7 @@ import {
     type LobbyState,
     type OpenGame,
 } from "../src/features/play/friendly/model.ts";
-import { modeCards } from "../src/features/play/model.ts";
+import { playRoute } from "../src/features/play/model.ts";
 
 const FREE: GateInput = {
     signedIn: true,
@@ -229,11 +230,14 @@ test("a friendly game's result for each way it can end", () => {
     assert.equal(note("forfeited").title, "Match forfeited");
 });
 
-test("time left counts down to 0:00, and players read with their rating", () => {
+test("time left counts down to 0:00, and players read with their rank", () => {
     assert.equal(timeLeft(0, 0), "10:00");
     assert.equal(timeLeft(0, 61_000), "8:59");
     assert.equal(timeLeft(0, 700_000), "0:00");
-    assert.equal(personLine({ name: "kestrel", rating: 1520 }), "kestrel · Rating 1520");
+    assert.equal(personLine({ name: "kestrel", rating: 1520 }), "kestrel · Contractor");
+    assert.equal(personLine({ name: "wren", rating: 1338, games: 2 }), "wren · Contractor");
+    assert.equal(personLine({ name: "wren", rating: 1338, games: 7 }), "wren · Freelancer");
+    assert.equal(personLine({ name: "jay", rating: 1910 }), "jay · Elite");
     assert.equal(personLine({ name: null, rating: null }), "Unnamed");
 });
 
@@ -250,7 +254,7 @@ test("the title: Play leads back to the lobby; the game chip names it", () => {
     assert.equal(play.hint, "Back to your friendly match");
     assert.equal(
         menuRows(menu({})).find((r) => r.id === "play")!.hint,
-        "Ranked, friendly, contract, training",
+        "Training, ranked, friendly, spectate",
     );
     assert.deepEqual(matchChip({ playing: false, searchingSinceMs: null, lobby: true }, 0, 1), {
         value: "Friendly lobby",
@@ -279,11 +283,8 @@ test("Find Game sends a player in a lobby back to it, never into the queue", () 
     assert.notEqual(view.action.id, "cancel");
 });
 
-test("the Play cards: the friendly card leads back to the lobby", () => {
-    const friendly = modeCards({ kind: "lobby" }).find((c) => c.id === "friendly")!;
-    assert.equal(friendly.tag, "In lobby");
-    assert.equal(friendly.route, "/play/friendly");
-    assert.equal(modeCards().find((c) => c.id === "friendly")!.tag, "Open");
+test("Play's Friendly section is the friendly screen's route", () => {
+    assert.equal(playRoute("friendly"), FRIENDLY_ROUTE);
 });
 
 test("a friendly result claims no rating, experience or loss: the fallen are home", () => {
@@ -306,7 +307,7 @@ test("a friendly result claims no rating, experience or loss: the fallen are hom
     };
     const d = debriefOf(result, 3);
     assert.equal(d.title, "Defeat");
-    assert.equal(d.rating, null);
+    assert.equal(d.rank, null);
     assert.equal(d.replacement, null);
     assert.deepEqual(d.lines, ["Friendly match · Everyone comes home"]);
     assert.equal(d.plates.filter((p) => p.kind === "kia").length, 0);

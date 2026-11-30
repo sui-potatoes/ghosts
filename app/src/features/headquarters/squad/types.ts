@@ -10,15 +10,18 @@ import type {
     ChainWeapon,
     RecruitEdit,
 } from "../../../chain";
+import type { Rank } from "../../play/rank";
 import type { HqGate, MatchState } from "../frame";
+import type { SupplyOrder } from "./rules";
 
-export type { HqGate };
+export type { HqGate, SupplyOrder };
 
 export interface HqData {
     gate: HqGate;
     /** The player's `Account` id; null before the first hire opens one. */
     accountId: string | null;
-    rating?: number | string;
+    /** The player's ranked rank; absent before the `Account` is read. */
+    rank?: Rank;
     /** Recruits in their stable roster slots (`useSlots`), vacancies as null. */
     slots: (ChainRecruit | null)[];
     /** Recruits on file by the account's own count, never by what decoded. */
@@ -43,6 +46,12 @@ export interface HqOps {
     unequip(kind: "weapon" | "armor", recruitId: string): Promise<boolean>;
     equipUtility(recruitId: string, utilityId: string, replaceId?: string): Promise<boolean>;
     unequipUtility(recruitId: string, utilityId: string): Promise<boolean>;
+    /**
+     * Requisition a rifle, armor or utility straight onto the recruit, free, in
+     * one transaction; the slot's own piece goes to storage (`replaceId` for a
+     * full utility slot).
+     */
+    requisition(recruitId: string, order: SupplyOrder, replaceId?: string): Promise<boolean>;
     dismiss(recruitId: string): Promise<boolean>;
     /** Looks and voice for any number of recruits, one transaction. */
     saveLooks(edits: RecruitEdit[]): Promise<boolean>;

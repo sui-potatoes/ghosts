@@ -20,6 +20,7 @@ const PAD_OF: Partial<Record<Action, PadFace>> = {
     confirm: "a",
     back: "b",
     reset: "x",
+    help: "y",
     "prev-tab": "lb",
     "next-tab": "rb",
     "prev-section": "lt",

@@ -3,11 +3,11 @@
 
 /**
  * `/leaderboard`: every player with a finished ranked match, by rating (ties:
- * fewer games, then name), with the tier the game matches them in, the rating,
- * the record and the ranked matches played; beside it how the players spread
- * over the tiers of the live `Rules`, and the totals. The signed-in player's row
- * is marked and the line above the table leads to it (or, unranked, to ranked
- * play). Confirm on a row opens the account on the explorer. Read again every
+ * fewer games, then name), with the tier the game matches them in, the way to
+ * the next tier (no rating number is shown), the record and the ranked matches
+ * played; beside it how the players spread over the tiers of the live `Rules`,
+ * and the totals. The signed-in player's row is marked and the line above the
+ * table leads to it (or, unranked, to ranked play). Confirm on a row opens the account on the explorer. Read again every
  * minute and when the window comes back; Refresh reads it now.
  */
 
@@ -48,6 +48,7 @@ import {
     recordText,
     REFRESH_ID,
     rowHint,
+    rowProgress,
     rowId,
     startTarget,
     type LeaderRow,
@@ -55,6 +56,7 @@ import {
     rowCommands,
 } from "./model";
 import { requestSignIn } from "../../signIn";
+import { RankBadge, RankProgress } from "../play/RankBadge";
 import "./leaderboard.css";
 
 const NAV: Command = { action: "nav", label: "Move", glyph: "ud" };
@@ -161,9 +163,9 @@ function Screen({ leave }: { leave: () => void }) {
                         <ActionRow
                             id={OWN_ID}
                             group="table"
-                            label={`You are rank ${own.rank}`}
+                            label={`You are number ${own.rank}`}
                             title="My row"
-                            hint={`Rank ${own.rank}`}
+                            hint={`Place ${own.rank} on the table`}
                             instant
                             commands={[
                                 NAV,
@@ -240,10 +242,10 @@ function Screen({ leave }: { leave: () => void }) {
                     ) : rows.length ? (
                         <>
                             <div className="lb-head" aria-hidden>
-                                <span className="lb-rank">Rank</span>
+                                <span className="lb-rank">#</span>
                                 <span className="lb-name">Name</span>
                                 <span className="lb-tier">Rank</span>
-                                <span className="lb-rating">Rating</span>
+                                <span className="lb-rating">Progress</span>
                                 <span className="lb-record">Record</span>
                                 <span className="lb-games">Matches</span>
                             </div>
@@ -270,7 +272,7 @@ function Screen({ leave }: { leave: () => void }) {
                                     action: "confirm",
                                     label: "Play",
                                     tone: "primary",
-                                    run: () => navigate("/play"),
+                                    run: () => navigate("/play/ranked"),
                                 },
                                 refreshCommand,
                             ]}
@@ -284,7 +286,7 @@ function Screen({ leave }: { leave: () => void }) {
     );
 }
 
-/** One player: rank, name, tier, rating, record, ranked matches. */
+/** One player: place, name, tier, progress to the next, record, ranked matches. */
 function BoardRow({
     row,
     tiers,
@@ -294,7 +296,12 @@ function BoardRow({
     tiers: readonly TierBand[];
     refresh: Command;
 }) {
-    const tier = tiers[row.tier]?.name ?? "";
+    const tier = {
+        tier: { name: tiers[row.tier]?.name ?? "" },
+        index: row.tier,
+        top: row.tier === tiers.length - 1,
+    };
+    const progress = { next: tiers[row.tier + 1] ?? null, progress: row.progress };
     const { props, inline, armedCommand } = useFocusable<HTMLButtonElement>({
         id: rowId(row),
         group: "table",
@@ -318,8 +325,12 @@ function BoardRow({
                 <span className="gui-row-name">{row.name}</span>
                 {row.own && <span className="lb-you">You</span>}
             </span>
-            <span className="lb-tier">{tier}</span>
-            <span className="lb-rating">{row.rating}</span>
+            <span className="lb-tier">
+                <RankBadge rank={tier} />
+            </span>
+            <span className="lb-rating" title={rowProgress(row, tiers)}>
+                <RankProgress rank={progress} />
+            </span>
             <span className="lb-detail">
                 <span className="lb-record">{recordText(row)}</span>
                 <span className="lb-games">

@@ -12,13 +12,13 @@
 import type { Command, CommandAction } from "./focus";
 import type { GlyphSet } from "./glyph-model";
 
-/** Fixed slot order, left to right; Back always closes the row. */
-const ORDER: CommandAction[] = ["reset", "confirm"];
+/** Fixed slot order, left to right; Back always closes the row. Help is the screen's, first. */
+const ORDER: CommandAction[] = ["help", "reset", "confirm"];
 
 export type BarModel = {
     /** Key-only direction hints: never on touch. */
     nav: Command[];
-    /** Reset, then Confirm. */
+    /** Help, Reset, then Confirm. */
     slots: Command[];
     back: Command;
 };

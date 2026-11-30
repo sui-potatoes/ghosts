@@ -2567,6 +2567,23 @@ html[data-input="touch"] .gui-tab {
     .gui-crumb-up > .gui-crumb:not([data-here]) {
         display: none;
     }
+    /* Sibling sections (Play's four) slide sideways like the tabs, clear of the status chips. */
+    .gui-crumbs {
+        width: auto;
+        max-width: 100%;
+    }
+    .gui-siblings {
+        min-width: 0;
+        overflow-x: auto;
+        scrollbar-width: none;
+        overscroll-behavior-x: contain;
+    }
+    .gui-siblings::-webkit-scrollbar {
+        display: none;
+    }
+    .gui-sibling-wrap {
+        flex: none;
+    }
     .gui-sections {
         min-width: 0;
         overflow-x: auto;

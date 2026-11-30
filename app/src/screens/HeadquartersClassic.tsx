@@ -38,6 +38,7 @@ import { HireDeck } from "../features/headquarters/components/HireDeck";
 import { LoadoutPanel } from "../features/headquarters/components/LoadoutPanel";
 import { RecruitCard } from "../features/headquarters/components/RecruitCard";
 import { HqHeader } from "../features/headquarters/components/Chrome";
+import { accountRank } from "../features/play/rank";
 import { useEquipmentImages } from "../features/headquarters/equipmentImages";
 import { syncDemoRoster, toLocalRecruits } from "../features/headquarters/mapping";
 import { useHeadquarters } from "../features/headquarters/useHeadquarters";
@@ -315,7 +316,7 @@ export default function Headquarters() {
                 guard={guard}
                 status={
                     recruits.length > 0 && account.data
-                        ? `Rating ${account.data.rating.rating} · ${account.data.score.wins}W ${account.data.score.losses}L ${account.data.score.draws}D`
+                        ? `${accountRank(account.data).tier.name} · ${account.data.score.wins}W ${account.data.score.losses}L ${account.data.score.draws}D`
                         : ""
                 }
             />

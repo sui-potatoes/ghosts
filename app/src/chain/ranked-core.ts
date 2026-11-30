@@ -345,9 +345,9 @@ const RULES_LINES: Record<number, string> = {
 /** `ghosts::account` codes of a rating reset. */
 const ACCOUNT_LINES: Record<number, string> = {
     1: "Only the owner can do this",
-    10: "Only a rating above 1500 can be reset",
+    10: "Nothing to reset: no progress past where new players start",
     11: "Not during a match or a search",
-    12: "The rating was reset recently",
+    12: "The rank was reset recently",
 };
 
 /** A refusal of a ranked call, a queue or a reset in the player's words; null for anything else. */
@@ -424,7 +424,7 @@ export function resetDeny(input: {
     cooldownMs: number;
     now: number;
 }): string | undefined {
-    if (input.rating <= DEFAULT_RATING) return `Only a rating above ${DEFAULT_RATING} can be reset`;
+    if (input.rating <= DEFAULT_RATING) return ACCOUNT_LINES[10];
     if (input.busy === "match") return "Not during a match";
     if (input.busy === "search") return "Not during a search";
     const left = input.lastResetMs + input.cooldownMs - input.now;

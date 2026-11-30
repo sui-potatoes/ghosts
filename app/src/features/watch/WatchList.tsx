@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * `/watch`, the Spectate screen: matches to watch. Live matches, being played
+ * `/play/spectate`, Play's Spectate section (`/watch` redirects here): matches
+ * to watch. Live matches, being played
  * now by anyone (ranked and contract matches and friendly ones from a listed
  * lobby; one started from an invite code is watched by its link only), with
  * both players, the mode, the turn and whose it is, read again every few
@@ -19,6 +20,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { useAccountId } from "../../chain";
 import { useGoUp } from "../../hooks/useGoUp";
+import { usePlayNav, type PlayNav } from "../play/nav";
 import {
     ActionRow,
     EmptyState,
@@ -51,21 +53,23 @@ const NAV: Command = { action: "nav", label: "Move", glyph: "ud" };
 
 export default function WatchList() {
     const leave = useGoUp();
+    const nav = usePlayNav("spectate");
     return (
-        <FocusRoot back={{ action: "back", label: "Menu", run: leave }}>
-            <Screen leave={leave} />
+        <FocusRoot back={{ action: "back", label: "Menu", run: leave }} onSection={nav.onSection}>
+            <Screen leave={leave} nav={nav} />
         </FocusRoot>
     );
 }
 
-function Screen({ leave }: { leave: () => void }) {
+function Screen({ leave, nav }: { leave: () => void; nav: PlayNav }) {
     const glyphs = useGlyphSet();
     const live = useLiveGames();
     const count = live.data?.length ?? 0;
     return (
         <ScreenFrame
-            location={["Menu", "Spectate"]}
+            location={nav.location}
             onLocation={leave}
+            siblings={nav.siblings}
             status={
                 live.data ? (
                     <StatusChip
@@ -217,7 +221,7 @@ function MyMatches() {
                             action: "confirm",
                             label: "Play",
                             tone: "primary",
-                            run: () => navigate("/play"),
+                            run: () => navigate("/play/ranked"),
                         },
                     ]}
                 >

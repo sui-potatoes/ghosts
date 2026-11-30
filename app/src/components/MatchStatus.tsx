@@ -97,16 +97,14 @@ export function MatchStatus() {
 
     if (["/demo", "/editor", "/match"].some((path) => pathname.startsWith(path))) return null;
     // Headquarters and the title show the search in their own header.
-    if (pathname === "/headquarters" || pathname === "/play/contract") return null;
+    if (pathname === "/headquarters") return null;
     if (pathname === "/" && !CLASSIC_TITLE) return null;
     // The friendly screen is the lobby itself.
     if (lobby && pathname === "/play/friendly") return null;
-    // The ranked and contract screens tell their own search.
+    // The ranked screen tells its own search. A search left over from the
+    // retired contract queue has no screen: this chip shows it and cancels it.
     if (searching?.kind === "ranked" && pathname === "/play/ranked") return null;
-    if (searching?.kind === "stakes" && pathname === "/play/contract") return null;
-    const expiredHere =
-        (expired?.kind === "ranked" && pathname === "/play/ranked") ||
-        (expired?.kind === "stakes" && pathname === "/play/contract");
+    const expiredHere = expired?.kind === "ranked" && pathname === "/play/ranked";
     const told = expired && !expiredHere && !searching && !playing && !lobby ? expired : null;
     if (!searching && !playing && !lobby && !told) return null;
 
@@ -126,14 +124,11 @@ export function MatchStatus() {
             ) : told ? (
                 <>
                     <span className="label text-warn">No match found</span>
-                    <button
-                        className="btn"
-                        onClick={() =>
-                            navigate(told.kind === "ranked" ? "/play/ranked" : "/play/contract")
-                        }
-                    >
-                        Search again
-                    </button>
+                    {told.kind === "ranked" && (
+                        <button className="btn" onClick={() => navigate("/play/ranked")}>
+                            Search again
+                        </button>
+                    )}
                     <button className="btn" onClick={acknowledgeExpired}>
                         OK
                     </button>

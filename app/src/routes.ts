@@ -3,7 +3,8 @@
 
 /**
  * Back is hierarchical, never historical. Every screen's parent is the menu
- * (Squad and Armory are sibling sections, not parent and child), and the way
+ * (Squad and Armory, and the Play modes, are sibling sections, not parent and
+ * child), and the way
  * up is `upStep`: pop the history entry when the previous one is that parent
  * (the player came from it, so the stack shrinks), otherwise replace the
  * current entry with the parent. Section switches, tab changes and deep links
@@ -21,10 +22,9 @@ export function parentOf(pathname: string): string | null {
         pathname === "/demo-night-shift"
     )
         return "/play/training";
-    // The mode screens hang off the Play cards.
-    if (pathname.startsWith("/play/")) return "/play";
-    // A game in the viewer goes back to the watch screen's lists.
-    if (pathname.startsWith("/watch/")) return "/watch";
+    // A game in the viewer goes back to Play's Spectate lists.
+    if (pathname.startsWith("/watch/")) return "/play/spectate";
+    // The Play modes are sibling sections like Squad and Armory: their parent is the menu.
     return "/";
 }
 

@@ -18,6 +18,7 @@ import {
     useMatchSearch,
 } from "../../../chain/matchmaking";
 import { useRankedSearch, type RankedPhase } from "../../../chain/ranked";
+import { useGoUp } from "../../../hooks/useGoUp";
 import { requestSignIn } from "../../../signIn";
 import { applyRules, rulesFromChain, type Mode } from "../economy";
 import { useStanding } from "../useStanding";
@@ -48,6 +49,7 @@ function phaseOf(
 /** Ranked matches: pick 3x3 or 4x4 and build a squad within the tier's budget. */
 export function RankedScreen() {
     const navigate = useNavigate();
+    const leave = useGoUp();
     const { standing, signedIn, loading } = useStanding();
     const match = useMatchSearch();
     const expired = useExpired();
@@ -108,7 +110,7 @@ export function RankedScreen() {
                 },
                 signIn: requestSignIn,
                 resume: () => navigate("/match"),
-                leave: () => navigate("/play", { replace: true }),
+                leave,
             }}
         />
     );

@@ -20,9 +20,11 @@ import {
 
 type Props = { open: boolean; onClose: () => void };
 
-function describe(e: unknown): string {
+function describe(e: unknown, ceremony: string): string {
     if (e instanceof DOMException && e.name === "NotAllowedError")
-        return "Cancelled by the authenticator";
+        return ceremony === "recover"
+            ? "No passkey was used. Pick one you made for this game, or create a new one"
+            : "Cancelled by the authenticator";
     return e instanceof Error ? e.message : String(e);
 }
 
@@ -146,6 +148,10 @@ export function SignInModal({ open, onClose }: Props) {
         ? wallets.filter((w) => !isEnokiWallet(w) && w.name !== PASSKEY_WALLET_NAME)
         : [];
     const hasPasskey = loadStoredPasskey() !== null;
+    // With no passkey remembered here, an existing one (the OS keychain shares
+    // them across browsers) is the main choice and creating one the link.
+    const primary = hasPasskey ? "passkey" : "recover";
+    const secondary = hasPasskey ? "recover" : "passkey";
 
     useEffect(() => {
         if (open && account) onClose();
@@ -153,7 +159,7 @@ export function SignInModal({ open, onClose }: Props) {
 
     // Every open starts on the first option, like a fresh menu.
     useEffect(() => {
-        if (open) setSel("passkey");
+        if (open) setSel(loadStoredPasskey() ? "passkey" : "recover");
     }, [open]);
 
     useBack(open ? onClose : null);
@@ -166,7 +172,7 @@ export function SignInModal({ open, onClose }: Props) {
             await fn();
         } catch (e) {
             console.warn(e);
-            setError(describe(e));
+            setError(describe(e, name));
         } finally {
             setBusy(null);
         }
@@ -179,8 +185,8 @@ export function SignInModal({ open, onClose }: Props) {
 
     // The selectable entries in render order; disabled ones are skipped over.
     const entries: { id: string; disabled?: boolean }[] = [
-        { id: "passkey" },
-        { id: "recover" },
+        { id: primary },
+        { id: secondary },
         { id: "google", disabled: !canGoogle },
         ...externalWallets.map((w) => ({ id: `wallet:${w.name}` })),
     ];
@@ -278,27 +284,33 @@ export function SignInModal({ open, onClose }: Props) {
                     <Option
                         glyph="passkey"
                         title="Passkey"
-                        description="Touch ID, iCloud Keychain or an external authenticator signs for you. No extension, no seed phrase"
-                        state={state("passkey", "Waiting…")}
-                        selected={selected === "passkey"}
-                        onHover={() => hover("passkey")}
-                        onClick={() => activate("passkey")}
+                        description={
+                            hasPasskey
+                                ? "Touch ID, iCloud Keychain or an external authenticator signs for you. No extension, no seed phrase"
+                                : "Use a passkey you already have: pick it, then confirm it once more"
+                        }
+                        state={state(primary, hasPasskey ? "Waiting…" : "Confirm twice…")}
+                        selected={selected === primary}
+                        onHover={() => hover(primary)}
+                        onClick={() => activate(primary)}
                         extra={
                             <button
                                 type="button"
                                 className="sign-link"
-                                data-selected={selected === "recover" || undefined}
-                                onMouseEnter={() => hover("recover")}
+                                data-selected={selected === secondary || undefined}
+                                onMouseEnter={() => hover(secondary)}
                                 onClick={(e) => {
                                     e.stopPropagation();
-                                    activate("recover");
+                                    activate(secondary);
                                 }}
                             >
-                                {busy === "recover"
-                                    ? "Sign twice to recover…"
+                                {busy === secondary
+                                    ? hasPasskey
+                                        ? "Sign twice to recover…"
+                                        : "Waiting…"
                                     : hasPasskey
                                       ? "Use a different passkey"
-                                      : "I already have one"}
+                                      : "Create a new passkey"}
                             </button>
                         }
                     />

@@ -195,10 +195,11 @@ test("going up a level is back, anything else is in, sibling sections do not mov
     assert.equal(navMotion(null, "/", parentOf), null);
     assert.equal(navMotion("/", "/settings", parentOf), "in");
     assert.equal(navMotion("/settings", "/", parentOf), "back");
-    assert.equal(navMotion("/play", "/play/ranked", parentOf), "in");
-    assert.equal(navMotion("/play/ranked", "/play", parentOf), "back");
+    assert.equal(navMotion("/", "/play/ranked", parentOf), "in");
     assert.equal(navMotion("/play/ranked", "/", parentOf), "back");
-    assert.equal(navMotion("/watch/0x1", "/watch", parentOf), "back");
+    assert.equal(navMotion("/play/training", "/play/ranked", parentOf), null);
+    assert.equal(navMotion("/play/friendly", "/play/spectate", parentOf), null);
+    assert.equal(navMotion("/watch/0x1", "/play/spectate", parentOf), "back");
     assert.equal(navMotion("/headquarters", "/headquarters/armory", parentOf), null);
     assert.equal(navMotion("/headquarters/armory", "/headquarters", parentOf), null);
     assert.equal(navMotion("/settings", "/settings", parentOf), null);

@@ -19,6 +19,7 @@ export {
     typingProblem,
 } from "../../../chain/lobby-core.ts";
 import { formatCode } from "../../../chain/lobby-core.ts";
+import { tierNameOf } from "../rank.ts";
 
 export const FRIENDLY_ROUTE = "/play/friendly";
 
@@ -93,13 +94,16 @@ export function gateOf(s: GateInput): Gate | null {
     return null;
 }
 
-/** A player as a lobby shows them; a name or rating not read yet is null. */
-export type Person = { name: string | null; rating: number | null };
+/**
+ * A player as a lobby shows them; a name or rating not read yet is null. `games`:
+ * their finished ranked games, for the placement floor; absent, the rating alone.
+ */
+export type Person = { name: string | null; rating: number | null; games?: number };
 
-/** "kestrel · Rating 1520", as far as it is known. */
+/** "kestrel · Contractor": the name and the rank, as far as they are known. */
 export function personLine(p: Person): string {
     const name = p.name ?? "Unnamed";
-    return p.rating === null ? name : `${name} · Rating ${p.rating}`;
+    return p.rating === null ? name : `${name} · ${tierNameOf(p.rating, p.games)}`;
 }
 
 /** The lobby the player is in, as the screen draws it. */
@@ -129,6 +133,8 @@ export type OpenGame = {
     /** The host's address, for their name. */
     owner: string;
     rating: number;
+    /** The host's finished ranked games; absent, the rating alone gives the rank. */
+    games?: number;
     size: number;
     sinceMs: number;
     full: boolean;

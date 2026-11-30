@@ -796,7 +796,7 @@ test("a friendly game from an invite code is not listed; queue games and listed-
     assert.equal(listedBy([]), false, "unknown: kept off the list");
 });
 
-test("a live row: both players with ratings, the mode, the turn a player sees and whose it is", () => {
+test("a live row: both players with their ranks, the mode, the turn a player sees and whose it is", () => {
     const friendly = Game.parse(
         game({ units: [PLACED_A, PLACED_B], turn: 5, mode: { Friendly: { size: 3 } } }),
     );
@@ -804,15 +804,23 @@ test("a live row: both players with ratings, the mode, the turn a player sees an
         { name: "Alpha", rating: 1512 },
         { name: "Bravo", rating: null },
     ]);
+    // Placing: the floor holds the rank; placed, the rating alone.
+    assert.equal(
+        liveRow(GAME, friendly, [
+            { name: "Cora", rating: 1338, games: 2 },
+            { name: "Dane", rating: 1338, games: 9 },
+        ]).hint,
+        "Cora, Contractor · Dane, Freelancer",
+    );
     assert.deepEqual(row, {
         id: GAME,
         name: "Alpha vs Bravo",
         kind: "Friendly 3x3 · Turn 02 · Bravo to move",
-        hint: "Alpha rating 1512 · Bravo, no rating",
+        hint: "Alpha, Contractor · Bravo",
         tag: "Live",
     });
     assert.equal(roundOf({ turn: 0 }), 0);
-    assert.equal(modeText(parse("3")), "Contract");
+    assert.equal(modeText(parse("3")), "Squad match");
     assert.equal(
         liveRow(
             GAME,

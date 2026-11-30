@@ -67,8 +67,8 @@ export type MenuRow = {
 };
 
 /**
- * The Play row: the one way into every mode (ranked, friendly, contract, demo,
- * faction wars). While the player searches, waits in a lobby or plays, it reads
+ * The Play row: the one way into every mode (training, ranked, friendly,
+ * spectate). While the player searches, waits in a lobby or plays, it reads
  * so and leads back there.
  */
 export function playRow(state: MenuState): MenuRow {
@@ -120,7 +120,7 @@ export function playRow(state: MenuState): MenuRow {
     return {
         id: "play",
         label: "Play",
-        hint: "Ranked, friendly, contract, training",
+        hint: "Training, ranked, friendly, spectate",
         verb: "Play",
         primary: true,
         instant: true,

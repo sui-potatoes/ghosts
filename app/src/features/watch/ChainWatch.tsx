@@ -203,7 +203,7 @@ function NoticeFrame({
     const commands: Command[] = action
         ? [
               { action: "confirm", label: action.label, tone: "primary", run: action.run },
-              { action: "reset", label: "Spectate", run: () => navigate("/watch") },
+              { action: "reset", label: "Spectate", run: () => navigate("/play/spectate") },
           ]
         : [{ action: "confirm", label: "Spectate", tone: "primary", run: leave }];
     return (

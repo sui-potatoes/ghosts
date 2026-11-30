@@ -271,12 +271,12 @@ test("a unit that differs from its preset says so, and what changed", () => {
 });
 
 test("credit labels always carry their unit", () => {
-    assert.equal(cr(55), "55 cr");
-    assert.equal(crDelta(15), "+15 cr");
-    assert.equal(crDelta(-10), "−10 cr");
-    assert.equal(crDelta(0), "+0 cr");
-    assert.equal(leavesText(25), "leaves 25 cr");
-    assert.equal(leavesText(-20), "20 cr over");
+    assert.equal(cr(55), "¤55");
+    assert.equal(crDelta(15), "+¤15");
+    assert.equal(crDelta(-10), "−¤10");
+    assert.equal(crDelta(0), "+¤0");
+    assert.equal(leavesText(25), "leaves ¤25");
+    assert.equal(leavesText(-20), "¤20 over");
     assert.equal(leavesText(null), "No limit");
 });
 
@@ -341,7 +341,7 @@ test("issues name the place, an empty place is one, and the budget is the one gi
     assert.equal(budgetView(dear, top, "4x4", null).left, null);
     // a small budget the host set is enforced
     const tight = squadIssues(dear, top, "4x4", 10);
-    assert.ok(tight.some((i) => i.kind === "over-budget" && i.message.includes("cr")));
+    assert.ok(tight.some((i) => i.kind === "over-budget" && i.message.includes("¤")));
     // a locked item names the unit's place, not its place among the filled ones
     const locked = [null, { ...squad[0]!, weapon: "rifle-3" }, squad[2]];
     const found = squadIssues(locked, TIERS[0].min, "3x3").find((i) => i.kind === "locked");
@@ -351,7 +351,7 @@ test("issues name the place, an empty place is one, and the budget is the one gi
 test("a saved squad that does not fit says why", () => {
     const squad = defaultSquad(RATING, "3x3") as Loadout[];
     assert.equal(savedSquadRefusal(squad, RATING, "3x3", budgetOf(RATING, "3x3")), null);
-    assert.match(savedSquadRefusal(squad, RATING, "3x3", 10)!, /cr over the budget$/);
+    assert.match(savedSquadRefusal(squad, RATING, "3x3", 10)!, /¤\d+ over the budget$/);
     const plasma = squad.map((u) => ({ ...u, weapon: "rifle-3" }));
     assert.match(savedSquadRefusal(plasma, TIERS[0].min, "3x3", null)!, /unlocks at/);
 });
@@ -444,7 +444,7 @@ test("the search card: joining, waiting with its clock, past the ticket, ran out
     const waiting = searchCard(search({ phase: "searching", sinceMs: 1_000_000 - 84_000 }))!;
     assert.equal(waiting.title, "Looking for an opponent");
     assert.deepEqual(waiting.lines[0], ["Searching", "1:24"]);
-    assert.deepEqual(waiting.lines[2], ["Squad", "3 units · 145 cr"]);
+    assert.deepEqual(waiting.lines[2], ["Squad", "3 units · ¤145"]);
     // Cancel works as soon as the account shows the search; only another write holds it.
     assert.equal(waiting.back.label, "Cancel search");
     assert.equal(waiting.back.deny, undefined);

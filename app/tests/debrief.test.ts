@@ -78,8 +78,8 @@ test("survivors gain the earned experience; a promotion is named", () => {
     const d = debriefOf(result({}));
     assert.equal(d.title, "Victory");
     assert.equal(d.tone, "win");
-    // A contract game is unrated: its debrief shows no rating.
-    assert.equal(d.rating, null);
+    // A contract game is unrated: its debrief shows no rank.
+    assert.equal(d.rank, null);
     assert.equal(d.replacement, null);
     const [vex, , kite] = d.plates;
     assert.ok(vex.kind === "home" && kite.kind === "home");
@@ -123,8 +123,8 @@ test("outcomes read as the Game result names them", () => {
 });
 
 test("an unchanged rating is not shown", () => {
-    assert.equal(debriefOf(result({ rating: [1500, 1500] })).rating, null);
-    assert.equal(debriefOf(result({ rating: null })).rating, null);
+    assert.equal(debriefOf(result({ rating: [1500, 1500] })).rank, null);
+    assert.equal(debriefOf(result({ rating: null })).rank, null);
 });
 
 test("hiring: free up to four, no more, never mid-game", () => {
@@ -384,7 +384,7 @@ const ranked = (over: Partial<MatchResult> = {}): MatchResult => ({
 test("a ranked debrief: the rating from the account, no experience, nobody lost for good", () => {
     const d = debriefOf(ranked());
     assert.equal(d.title, "Victory");
-    assert.deepEqual(d.rating, { before: 1512, after: 1529, delta: 17 });
+    assert.deepEqual(d.rank, { text: "Closer to Operative", kind: "up" });
     assert.deepEqual(d.lines, ["Ranked 3x3 · Contractor"]);
     assert.equal(d.replacement, null);
     for (const plate of d.plates) {
@@ -412,7 +412,7 @@ test("a ranked loss and a new tier are said; an unread rating is not guessed", (
             },
         }),
     );
-    assert.deepEqual(down.rating, { before: 1512, after: 1494, delta: -18 });
+    assert.deepEqual(down.rank, { text: "Further from Operative", kind: "down" });
     const up = debriefOf(
         ranked({
             ranked: {
@@ -426,9 +426,10 @@ test("a ranked loss and a new tier are said; an unread rating is not guessed", (
             },
         }),
     );
-    assert.deepEqual(up.lines, ["Ranked 3x3 · Contractor", "New rank: Operative"]);
+    assert.deepEqual(up.lines, ["Ranked 3x3 · Contractor"]);
+    assert.deepEqual(up.rank, { text: "Promoted to Operative", kind: "promoted" });
     assert.equal(
-        debriefOf(ranked({ ranked: { size: 3, tier: "Rookie", change: null } })).rating,
+        debriefOf(ranked({ ranked: { size: 3, tier: "Freelancer", change: null } })).rank,
         null,
     );
     const noShow = debriefOf(ranked({ outcome: "no-show", squad: [], fallen: [] }));

@@ -21,7 +21,16 @@ import {
     withoutDraft,
     type Draft,
 } from "../src/features/headquarters/squad/drafts.ts";
-import { dismissalNote, hireOffer, issuePlan } from "../src/features/headquarters/squad/rules.ts";
+import {
+    dismissalNote,
+    hireOffer,
+    issuePlan,
+    requisitionHint,
+    slotOrder,
+    SUPPLY_PREFIX,
+    SUPPLY_TAB,
+    supplyIdOf,
+} from "../src/features/headquarters/squad/rules.ts";
 import { rankIcon, rankProgress } from "../src/features/headquarters/squad/ranks.ts";
 import { unarmedMode } from "../src/features/headquarters/squad/unarmed-mode.ts";
 
@@ -97,6 +106,40 @@ test("issuing into an empty slot issues; a filled one swaps", () => {
         replace: "frag",
     });
     assert.deepEqual(issuePlan("utility", [{ id: "frag" }], 2), { verb: "Equip" });
+});
+
+test("the loadout picker requisitions onto the recruit only what the slot takes", () => {
+    assert.deepEqual(SUPPLY_TAB, { primary: "weapons", armor: "armor", utility: "utilities" });
+    assert.deepEqual(slotOrder("primary", { kind: "rifle", tier: 2 }), { kind: "rifle", tier: 2 });
+    assert.deepEqual(slotOrder("armor", { kind: "armor", tier: 3 }), { kind: "armor", tier: 3 });
+    assert.deepEqual(slotOrder("utility", { utility: 1 }), { utility: 1 });
+    // A mod is fitted on a weapon, never on a recruit; nor does a slot take another's gear.
+    assert.equal(slotOrder("primary", { kind: "scope", tier: 1 }), null);
+    assert.equal(slotOrder("primary", { kind: "armor", tier: 1 }), null);
+    assert.equal(slotOrder("armor", { utility: 0 }), null);
+    assert.equal(slotOrder("utility", { kind: "rifle", tier: 1 }), null);
+});
+
+test("a supply line's picker id round-trips; stored objects are not supply lines", () => {
+    assert.equal(supplyIdOf(`${SUPPLY_PREFIX}rifle-1`), "rifle-1");
+    assert.equal(supplyIdOf("0xabc"), undefined);
+    assert.equal(supplyIdOf("none"), undefined);
+    assert.equal(supplyIdOf(undefined), undefined);
+});
+
+test("a requisition onto a filled slot says what goes back to storage", () => {
+    assert.equal(
+        requisitionHint(issuePlan("primary", [{ id: "w" }], 1), "Assault Rifle"),
+        "Requisitioned free; Assault Rifle goes back to the armory",
+    );
+    assert.equal(
+        requisitionHint(issuePlan("primary", [], 1), null),
+        "Requisitioned free and equipped",
+    );
+    assert.equal(
+        requisitionHint(issuePlan("utility", [{ id: "f" }], 2), "Frag Grenade"),
+        "Requisitioned free and equipped",
+    );
 });
 
 test("hiring: a free top-up below four, nothing to hire at four", () => {

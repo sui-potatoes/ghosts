@@ -120,6 +120,8 @@ export type OpenLobby = {
     /** The host's address, for their name. */
     owner: string;
     rating: number;
+    /** The host's finished ranked games: their rank holds the placement floor while few. */
+    games: number;
     size: number;
     /** The guest slot is taken. */
     full: boolean;
@@ -197,6 +199,10 @@ export async function fetchOpenLobbies(client: Client, now = Date.now()): Promis
             hostId,
             owner: account.owner,
             rating: Number(account.rating.rating),
+            games:
+                Number(account.score.wins) +
+                Number(account.score.losses) +
+                Number(account.score.draws),
             size: lobby.size,
             full: lobby.guest !== null && lobby.guest !== undefined,
             sinceMs,

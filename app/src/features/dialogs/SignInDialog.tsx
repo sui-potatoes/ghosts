@@ -3,7 +3,8 @@
 
 /**
  * Sign-in in the shared interface language: the same ceremonies as the classic
- * `SignInModal.tsx` (a passkey, recovering one, Google zkLogin when an Enoki
+ * `SignInModal.tsx` (a passkey, using an existing one through the browser's
+ * passkey picker — first when this browser remembers none — Google zkLogin when an Enoki
  * key is configured, extension wallets behind `FEATURES.externalWallets`), as
  * rows under one cursor. Confirm (or a click) starts the focused option's
  * ceremony; Back closes. Closes itself once an account is connected.
@@ -28,9 +29,11 @@ import {
 import { DialogHost } from "./DialogHost";
 import { signInOptions } from "./model";
 
-function describe(e: unknown): string {
+function describe(e: unknown, ceremony: string): string {
     if (e instanceof DOMException && e.name === "NotAllowedError")
-        return "Cancelled by the authenticator";
+        return ceremony === "recover"
+            ? "No passkey was used. Pick one you made for this game, or create a new one"
+            : "Cancelled by the authenticator";
     return e instanceof Error ? e.message : String(e);
 }
 
@@ -77,7 +80,7 @@ function SignIn({ onClose }: { onClose: () => void }) {
             await fn();
         } catch (e) {
             console.warn(e);
-            setError(describe(e));
+            setError(describe(e, name));
         } finally {
             setBusy(null);
         }

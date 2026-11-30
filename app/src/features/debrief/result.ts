@@ -30,6 +30,7 @@ import {
     rankWith,
     type Outcome,
 } from "../../chain/match-rules.ts";
+import { rankShift, shiftText, type RankShift, type RankShiftKind } from "../play/rank.ts";
 
 /** How a game wrapped up before the result screen saw it end (see `Match.tsx`). */
 export type Settled = "settled-win" | "settled-loss" | "settled-draw";
@@ -78,6 +79,8 @@ export type MatchResult = {
             before: number;
             after: number;
             tier: { before: string; after: string } | null;
+            /** The rank's move; absent, read from the ratings alone (as placed players). */
+            shift?: RankShift;
         } | null;
     };
 };
@@ -182,7 +185,8 @@ export type Debrief = {
     /** Further lines under the title (the demo's operation and tally). */
     lines?: string[];
     opponent: string | null;
-    rating: { before: number; after: number; delta: number } | null;
+    /** A ranked game's effect on the rank, in words: `Promoted to Operative`. */
+    rank: { text: string; kind: RankShiftKind } | null;
     plates: Plate[];
     /** Null when nobody fell. */
     replacement: Replacement | null;
@@ -310,7 +314,7 @@ function friendlyDebrief(result: MatchResult, podiums: number): Debrief {
         note: FRIENDLY_NOTES[result.outcome] ?? null,
         lines: ["Friendly match · Everyone comes home"],
         opponent: result.opponent ?? null,
-        rating: null,
+        rank: null,
         plates,
         replacement: null,
     };
@@ -330,7 +334,7 @@ const RANKED_NOTES: Partial<Record<ResultOutcome, string>> = {
 /**
  * A ranked game's result: each unit standing or fallen on its podium, no
  * experience and no one lost for good (the squad was built for the match), and
- * the rating and tier as the `Account` reads after the wrap-up.
+ * the rank's move as the `Account` reads after the wrap-up.
  */
 function rankedDebrief(result: MatchResult, podiums: number): Debrief {
     const ranked = result.ranked!;
@@ -361,21 +365,23 @@ function rankedDebrief(result: MatchResult, podiums: number): Debrief {
     });
     const change = ranked.change;
     const lines = [`Ranked ${ranked.size}x${ranked.size} · ${ranked.tier}`];
-    if (change?.tier) lines.push(`New rank: ${change.tier.after}`);
+    const moved = change
+        ? (change.shift ??
+          rankShift(
+              { rating: change.before, games: Infinity },
+              { rating: change.after, games: Infinity },
+          ))
+        : null;
+    // Said when the rating or the rank moved: a placement floor can hold one and not the other.
+    const shift =
+        moved && (change!.after !== change!.before || moved.kind !== "held") ? moved : null;
     return {
         title,
         tone,
         note: RANKED_NOTES[result.outcome] ?? null,
         lines,
         opponent: result.opponent ?? null,
-        rating:
-            change && change.after !== change.before
-                ? {
-                      before: change.before,
-                      after: change.after,
-                      delta: change.after - change.before,
-                  }
-                : null,
+        rank: shift ? { text: shiftText(shift), kind: shift.kind } : null,
         plates,
         replacement: null,
     };
@@ -421,8 +427,8 @@ export function debriefOf(
         tone,
         note: note ?? null,
         opponent: result.opponent ?? null,
-        // A contract game is unrated: its debrief never shows a rating.
-        rating: null,
+        // A contract game is unrated: its debrief never shows a rank.
+        rank: null,
         plates,
         replacement: fallen.size ? replacementFor(result.recruitsHome) : null,
     };

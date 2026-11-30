@@ -2,10 +2,11 @@
    SPDX-License-Identifier: MIT */
 
 /* A first-visit intro: a dialog frame whose only way out is its one command.
-   Back is refused, so its slot in the bar is not drawn. The block's body
-   scrolls inside it when the viewport is short; the command stays in view. */
-.gui-intro .gui-bar-commands > .gui-cmd[data-action="back"],
-.gui-intro .gui-bar-commands > .gui-bar-rule:nth-last-child(2) {
+   Back is refused, so its slot in the bar is not drawn (opened again from a
+   screen's Help, Back closes it and is drawn). The block's body scrolls
+   inside it when the viewport is short; the command stays in view. */
+.gui-intro:not([data-again]) .gui-bar-commands > .gui-cmd[data-action="back"],
+.gui-intro:not([data-again]) .gui-bar-commands > .gui-bar-rule:nth-last-child(2) {
     display: none;
 }
 

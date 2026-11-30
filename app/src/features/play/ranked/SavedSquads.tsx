@@ -9,7 +9,7 @@
 
 import { useLayoutEffect } from "react";
 
-import { ActionRow, Eyebrow, FocusScope, List, ListRow, useFocusState } from "../../../ui";
+import { ActionRow, Credits, Eyebrow, FocusScope, List, ListRow, useFocusState } from "../../../ui";
 import type { Mode } from "../economy";
 import { cr, savedSquadRefusal, type Stand } from "./model";
 import { isSquad, squadPrice, SQUAD_SLOTS, type SavedSquad } from "./presets";
@@ -61,7 +61,7 @@ export function SavedSquadList({
                             kind={
                                 refusal ?? (here ? "On the stands" : `${squad.units.length} units`)
                             }
-                            tag={cr(squadPrice(squad))}
+                            tag={<Credits amount={squadPrice(squad)} />}
                             tagTone={refusal ? "warn" : here ? "accent" : "default"}
                             selected={here}
                             locked={!!refusal && /unlocks at/i.test(refusal)}
@@ -145,7 +145,7 @@ export function ManageSquad({
         <FocusScope id="sb-manage" back={back}>
             <StartOn id="sb-manage-load" />
             <div className="grk-manage">
-                <Eyebrow meta={cr(squadPrice(squad))}>{squad.name}</Eyebrow>
+                <Eyebrow meta={<Credits amount={squadPrice(squad)} />}>{squad.name}</Eyebrow>
                 <p className="grk-quiet" data-tone={refusal ? "warn" : undefined}>
                     {refusal ?? (here ? "On the stands" : `${squad.units.length} units`)}
                 </p>

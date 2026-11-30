@@ -16,12 +16,12 @@ import type { Recruit } from "@ghosts/squad/types";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { uiLampOn } from "../../../audio";
-import { List, ListRow, Thumb, SLOT_ICON, useFocusState, type Command } from "../../../ui";
+import { Credits, List, ListRow, Thumb, SLOT_ICON, useFocusState, type Command } from "../../../ui";
 import type { Issue } from "../economy";
 import type { Anchor } from "../../squad-view/podium-scene";
 import { Podium, PodiumCanvas } from "../../squad-view/podiums";
 import { unitNumber } from "./figures";
-import { cr, gearText, typeName, type Stand } from "./model";
+import { gearText, typeName, type Stand } from "./model";
 import type { SavedType } from "./presets";
 import { priceOf } from "../economy";
 
@@ -176,7 +176,7 @@ export function BuilderStage({
                                 {unit ? typeName(unit, rating, mine) : "No type"}
                             </span>
                             <span className="grk-plate-price">
-                                {unit ? cr(priceOf(unit)) : "Choose a type"}
+                                {unit ? <Credits amount={priceOf(unit)} /> : "Choose a type"}
                             </span>
                             {issue && (
                                 <span className="sqv-plate-warn">
@@ -221,7 +221,7 @@ export function StandList({ stands, rating, mine, info, editing, children }: Lis
                             thumb={<Thumb icon={SLOT_ICON.armor} />}
                             name={`${unitNumber(i)} · ${unit ? typeName(unit, rating, mine) : "No type"}`}
                             kind={issue?.message ?? (unit ? gearText(unit) : "Choose a type")}
-                            tag={unit ? cr(priceOf(unit)) : "Empty"}
+                            tag={unit ? <Credits amount={priceOf(unit)} /> : "Empty"}
                             tagTone={issue ? "warn" : unit ? "default" : "dim"}
                             selected={editing === i}
                             title={info.title(i)}

@@ -38,6 +38,7 @@ import {
     recordText,
     REFRESH_ID,
     rowHint,
+    rowProgress,
     rowId,
     startTarget,
     type NamedAccount,
@@ -380,10 +381,18 @@ test("the signed-in player's row is marked, and the line above leads to it", () 
     assert.deepEqual(ownLine(false, mine), { kind: "signed-out" });
 });
 
-test("row texts: the record and the bar's line name every number", () => {
+test("row texts: the record, and the bar's line names the place, rank and progress, no rating", () => {
     assert.equal(recordText({ wins: 3, losses: 1, draws: 0 }), "3 won · 1 lost · 0 drawn");
     const [row] = rankRows([acc(1, "ai-yak", 1867, 3, 0)], TIERS, PLACEMENT, null);
-    assert.equal(rowHint(row, TIERS), "Rank 1 · Operative · Rating 1867 · 3 ranked matches");
+    assert.equal(rowHint(row, TIERS), "Place 1 · Operative · 86% to Elite · 3 ranked matches");
+    assert.equal(rowProgress(row, TIERS), "86% to Elite");
+    const [top] = rankRows([acc(1, "z", 1950, 9, 0)], TIERS, PLACEMENT, null);
+    assert.equal(top.progress, null);
+    assert.equal(rowProgress(top, TIERS), "Top rank");
+    // Placing under the floor: at Contractor's floor, not below it.
+    const [placing] = rankRows([acc(1, "p", 1332, 1, 2)], TIERS, PLACEMENT, null);
+    assert.equal(placing.tier, 1);
+    assert.equal(placing.progress, 0);
     const [one] = rankRows([acc(1, "x", 1500, 1, 0)], TIERS, PLACEMENT, null);
     assert.match(rowHint(one, TIERS), /1 ranked match$/);
 });

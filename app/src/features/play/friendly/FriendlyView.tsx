@@ -51,6 +51,8 @@ import {
     type OpenGame,
     type Pending,
 } from "./model";
+import { usePlayNav } from "../nav";
+import { tierNameOf } from "../rank";
 import "./friendly.css";
 
 type View = "landing" | "host" | "open";
@@ -112,6 +114,7 @@ function useNow(on: boolean): number {
 
 export function FriendlyView({ data, ops }: { data: FriendlyData; ops: FriendlyOps }) {
     const glyphs = useGlyphSet();
+    const nav = usePlayNav("friendly");
     const [view, setView] = useState<View>("landing");
     const [size, setSize] = useState(3);
     const [listed, setListed] = useState(true);
@@ -166,18 +169,22 @@ export function FriendlyView({ data, ops }: { data: FriendlyData; ops: FriendlyO
     };
 
     const back: Command = lobby
-        ? { action: "back", label: "Play", run: ops.leaveScreen }
+        ? { action: "back", label: "Menu", run: ops.leaveScreen }
         : view === "landing"
-          ? { action: "back", label: "Play", run: ops.leaveScreen }
+          ? { action: "back", label: "Menu", run: ops.leaveScreen }
           : { action: "back", label: "Friendly", run: () => goView("landing") };
 
     const title = lobby ? (lobby.kind === "host" ? "Your match" : "Joined") : TITLES[view];
+    // The Play sections switch on the landing; the host setup, the open list and
+    // the lobby show their own step in the breadcrumb instead.
+    const top = !lobby && view === "landing";
 
     return (
-        <FocusRoot back={back}>
+        <FocusRoot back={back} onSection={top ? nav.onSection : undefined}>
             <ScreenFrame
-                location={["Play", "Friendly", ...(lobby || view !== "landing" ? [title] : [])]}
+                location={top ? nav.location : ["Play", "Friendly", title]}
                 onLocation={back.run}
+                siblings={top ? nav.siblings : undefined}
                 status={
                     <>
                         {copied && <StatusChip label="Clipboard" value="Copied" />}
@@ -483,7 +490,7 @@ function HostSetup({
             </Panel>
             <Panel label="Rules" className="gfr-side">
                 <ReadoutLine label="Squad">{`1 to ${size} of your recruits`}</ReadoutLine>
-                <ReadoutLine label="Rating">Unchanged</ReadoutLine>
+                <ReadoutLine label="Rank">Unchanged</ReadoutLine>
                 <ReadoutLine label="Fallen">Come home</ReadoutLine>
                 <ReadoutLine label="Open for">10 min</ReadoutLine>
             </Panel>
@@ -687,7 +694,7 @@ function LobbyPanel({
             </Panel>
             <Panel label="Rules" className="gfr-side">
                 <ReadoutLine label="Squad">{`1 to ${lobby.size} of your recruits`}</ReadoutLine>
-                <ReadoutLine label="Rating">Unchanged</ReadoutLine>
+                <ReadoutLine label="Rank">Unchanged</ReadoutLine>
                 <ReadoutLine label="Fallen">Come home</ReadoutLine>
             </Panel>
         </>
@@ -872,7 +879,7 @@ function OpenRow({
             id={`open-${game.hostId}`}
             group="main"
             name={name}
-            kind={`${sizeLabel(game.size)} · Rating ${game.rating}`}
+            kind={`${sizeLabel(game.size)} · ${tierNameOf(game.rating, game.games)}`}
             tag={
                 joining
                     ? DOING.join

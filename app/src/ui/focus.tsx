@@ -248,6 +248,13 @@ type RootProps = {
 };
 
 /**
+ * The shell's Help for the screen on the current route (its first-visit
+ * instructions again), or null. Every unpinned `FocusRoot` under it offers it
+ * in the command bar and on the help key; a pinned dialog never does.
+ */
+export const ScreenHelp = createContext<Command | null>(null);
+
+/**
  * The screen's input owner. It takes every menu action while mounted and
  * claims Back for the screen (`back.ts`), so the shell's EscapeBack stands
  * aside: the root back command is the way out, and dialogs registered with
@@ -256,6 +263,13 @@ type RootProps = {
 export function FocusRoot({ back, onTab, onSection, pinned, children }: RootProps) {
     const [store] = useState(() => new FocusStore(back, SOUNDS));
     store.setRootBack(back);
+    const screenHelp = useContext(ScreenHelp);
+    const help = pinned ? undefined : (screenHelp ?? undefined);
+    // Set while rendering, so the bar's first draw has it; a later change redraws it.
+    const helpChanged = store.setHelp(help);
+    useLayoutEffect(() => {
+        if (helpChanged) store.relayout();
+    }, [store, helpChanged, help]);
     const tab = useRef(onTab);
     tab.current = onTab;
     const section = useRef(onSection);
@@ -299,6 +313,7 @@ export function FocusRoot({ back, onTab, onSection, pinned, children }: RootProp
                     case "confirm":
                     case "reset":
                     case "back":
+                    case "help":
                         store.invoke(action);
                         return true;
                     // A picker never swallows the header: it closes and the switch goes on.

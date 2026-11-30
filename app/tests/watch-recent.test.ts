@@ -375,7 +375,7 @@ test("modes in words: ranked with size and tier name, friendly with size, contra
     assert.equal(modeText(RANKED_GAME), "Ranked 3x3 · Contractor");
     assert.equal(
         modeText({ mode: { $kind: "Ranked", Ranked: { size: 4, tier: 0 } } as never }),
-        "Ranked 4x4 · Rookie",
+        "Ranked 4x4 · Freelancer",
     );
     assert.equal(
         modeText({ mode: { $kind: "Ranked", Ranked: { size: 2, tier: 3 } } as never }),
@@ -389,7 +389,7 @@ test("modes in words: ranked with size and tier name, friendly with size, contra
         modeText({ mode: { $kind: "Friendly", Friendly: { size: 4 } } as never }),
         "Friendly 4x4",
     );
-    assert.equal(modeText({ mode: STAKES }), "Contract");
+    assert.equal(modeText({ mode: STAKES }), "Squad match");
 });
 
 test("a recent row: both players, the mode, how it ended in plain words and how long ago", () => {
@@ -521,14 +521,16 @@ test("the QA fixture: 25 rows with More, 50 after, few without More, empty", () 
 
 // === The Spectate screen's copy ===
 
-test("Spectate: three game panels, Refresh to read again, Play leads to /play, nothing about the device or the demo", () => {
+test("Spectate: three game panels, Refresh to read again, Play leads to Ranked, nothing about the device or the demo", () => {
     const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
     const list = read("../src/features/watch/WatchList.tsx");
-    for (const title of ['"Live matches"', '"Recent matches"', '"My matches"', '"Spectate"'])
+    for (const title of ['"Live matches"', '"Recent matches"', '"My matches"'])
         assert.ok(list.includes(title), title);
+    // Titled by Play's switch, as its Spectate section.
+    assert.ok(list.includes('usePlayNav("spectate")'));
     assert.ok(list.includes("Sign in to see your matches"));
     assert.ok(list.includes('"No matches yet"'));
-    assert.ok(list.includes('navigate("/play")'));
+    assert.ok(list.includes('navigate("/play/ranked")'));
     for (const title of [
         '"Could not load live matches"',
         '"Could not load recent matches"',

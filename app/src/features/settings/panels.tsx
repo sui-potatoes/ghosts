@@ -35,6 +35,8 @@ import {
 
 import { economyRules as economyRulesNow, sizeOpen } from "../play/economy";
 import { DEFAULT_RATING } from "../play/rating";
+import { progressText, rankOf, tierNameOf } from "../play/rank";
+import { RankBadge, RankProgress } from "../play/RankBadge";
 import { useRatingRecord, type RatingRecord } from "./rating-qa";
 import { previewAmbience, previewDialogue, previewEffect } from "../../audio";
 import type { SessionTermination } from "../../chain";
@@ -48,6 +50,7 @@ import type { MotionLevel } from "../../settings/effects-model";
 import { DEFAULTS, updateSettings, useSettings, useSettingsSection } from "../../settings/store";
 import {
     ActionRow,
+    Credits,
     EmptyState,
     Eyebrow,
     FocusScope,
@@ -56,7 +59,6 @@ import {
     Panel,
     Prompt,
     ReadoutLine,
-    Rolling,
     Slider,
     StatusChip,
     Stepper,
@@ -79,6 +81,7 @@ import {
     switchOptions,
     type PANEL_KEYS,
 } from "./model";
+import { resetIntros, useIntrosSeen } from "../intro/store";
 import { KeyCaps, PadCaps, ValueRow } from "./parts";
 import { SettingsFrame, useSettingsContext, type Line } from "./frame";
 
@@ -192,14 +195,14 @@ export function PlayerPanel() {
     const [resetting, setResetting] = useState(false);
     const record = useRatingRecord(!!inMatch);
     const signedIn = record.signedIn;
-    const label = signedIn ? "Player" : "Rating";
+    const label = signedIn ? "Player" : "Rank";
     if (!signedIn) return <SignInGate what="your name and rank" />;
     return (
         <SettingsFrame
             status={
                 <>
                     {account.namePending && <StatusChip label="Name" value="Saving" state="busy" />}
-                    {record.busy && <StatusChip label="Rating" value="Resetting" state="busy" />}
+                    {record.busy && <StatusChip label="Rank" value="Resetting" state="busy" />}
                 </>
             }
             overlay={
@@ -261,10 +264,13 @@ function RatingResetRow({ deny, open }: { deny: string | undefined; open: () => 
         <ActionRow
             id="rating-reset"
             group="rows"
-            label={`Reset rating to ${DEFAULT_RATING}`}
+            label={`Reset rank to ${START_RANK()}`}
             tone="danger"
-            title={`Reset rating to ${DEFAULT_RATING}`}
-            hint={deny ?? `Your rating goes back to ${DEFAULT_RATING}; your record stays`}
+            title={`Reset rank to ${START_RANK()}`}
+            hint={
+                deny ??
+                `Your rank goes back to ${START_RANK()}, where new players start; your record stays`
+            }
             instant
             commands={[{ action: "confirm", label: "Reset", tone: "danger", deny, run: open }]}
         />
@@ -279,9 +285,9 @@ function ResetPrompt({ record, close }: { record: RatingRecord; close: () => voi
         <Prompt
             id="prompt-rating-reset"
             tone="danger"
-            eyebrow="Rating"
-            title="Reset your rating?"
-            hint={`Rating ${record.standing.rating} returns to ${DEFAULT_RATING}`}
+            eyebrow="Rank"
+            title="Reset your rank?"
+            hint={`${record.standing.tier.name} returns to ${START_RANK()}`}
             lines={
                 record.error
                     ? [["Refused", <span className="gset-warn">{record.error}</span>]]
@@ -295,13 +301,16 @@ function ResetPrompt({ record, close }: { record: RatingRecord; close: () => voi
                     void record.reset().then((done) => done && close());
                 },
             }}
-            cancel={{ label: "Keep rating", run: close }}
+            cancel={{ label: "Keep rank", run: close }}
             glyphs={glyphs}
         >
-            {`Your rating returns to ${DEFAULT_RATING}. Your record stays. The next reset is possible in ${days} ${days === 1 ? "day" : "days"}`}
+            {`Your rank returns to ${START_RANK()}, where new players start. Your record stays. The next reset is possible in ${days} ${days === 1 ? "day" : "days"}`}
         </Prompt>
     );
 }
+
+/** Where a reset puts the rank: the tier of the default rating. */
+const START_RANK = () => tierNameOf(DEFAULT_RATING);
 
 /** Days between rating resets, as the rules have it. */
 const economyDays = () => economyRulesNow().resetCooldownMs / 86_400_000;
@@ -312,13 +321,19 @@ const economyDays = () => economyRulesNow().resetCooldownMs / 86_400_000;
  */
 function RankedBlock({ record }: { record: RatingRecord }) {
     const r = record.standing;
+    const rank = rankOf(r.rating, r.games);
     const rate = r.games ? `${Math.round((r.wins / r.games) * 100)}%` : "-";
     return (
         <Panel variant="ghost" label="Ranked" className="gset-c3 gset-fit">
             <>
-                <ReadoutLine label="Rank">{r.tier.name}</ReadoutLine>
-                <ReadoutLine label="Rating">
-                    <Rolling value={r.rating} />
+                <ReadoutLine label="Rank">
+                    <RankBadge rank={rank} />
+                </ReadoutLine>
+                <ReadoutLine label="Progress">
+                    <span className="rank-standing">
+                        {progressText(rank)}
+                        <RankProgress rank={rank} />
+                    </span>
                 </ReadoutLine>
                 <ReadoutLine label="Ranked matches">{r.games}</ReadoutLine>
                 <ReadoutLine label="Record" empty={!r.games}>
@@ -327,9 +342,11 @@ function RankedBlock({ record }: { record: RatingRecord }) {
                 <ReadoutLine label="Win rate" empty={!r.games}>
                     {rate}
                 </ReadoutLine>
-                <ReadoutLine label="Budget 3x3">{`${r.budgets["3x3"]} cr`}</ReadoutLine>
+                <ReadoutLine label="Budget 3x3">
+                    <Credits amount={r.budgets["3x3"]} />
+                </ReadoutLine>
                 <ReadoutLine label="Budget 4x4" empty={!sizeOpen("4x4")}>
-                    {sizeOpen("4x4") ? `${r.budgets["4x4"]} cr` : "No level yet"}
+                    {sizeOpen("4x4") ? <Credits amount={r.budgets["4x4"]} /> : "No level yet"}
                 </ReadoutLine>
                 {r.placementLeft > 0 && (
                     <ReadoutLine label="Placement left">
@@ -830,10 +847,35 @@ export function DisplayPanel() {
                             />
                         );
                     })}
+                    <IntrosRow />
                     <RestoreRow panel="display" open={() => setRestore(true)} />
                 </List>
             </Panel>
         </SettingsFrame>
+    );
+}
+
+/** Every screen's first-visit instructions show again, the welcome first. */
+function IntrosRow() {
+    const seen = useIntrosSeen();
+    return (
+        <ActionRow
+            id="display-intros"
+            group="rows"
+            label="Show instructions again"
+            title="Show instructions again"
+            hint="Each screen explains itself again on your next visit"
+            instant
+            commands={[
+                {
+                    action: "confirm",
+                    label: "Show again",
+                    tone: "primary",
+                    deny: seen ? undefined : "Every screen will explain itself again",
+                    run: resetIntros,
+                },
+            ]}
+        />
     );
 }
 
@@ -851,6 +893,7 @@ const MENU_LABELS: Record<Action, string> = {
     "prev-section": "Previous section",
     "next-section": "Next section",
     reset: "Default",
+    help: "Help",
 };
 
 /** Hand `keys` to `action`; an action already holding one takes the old keys: a swap. */

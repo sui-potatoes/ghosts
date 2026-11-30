@@ -129,9 +129,9 @@ test("sign-in options: Google refused without a key; one ceremony at a time", ()
     const fresh = signInOptions({ hasPasskey: false, canGoogle: false, wallets: [], busy: null });
     assert.deepEqual(
         fresh.map((o) => o.id),
-        ["passkey", "google"],
+        ["recover", "passkey", "google"],
     );
-    assert.ok(fresh[1].locked);
+    assert.ok(fresh[2].locked);
     const known = signInOptions({ hasPasskey: true, canGoogle: true, wallets: ["W"], busy: null });
     assert.equal(known[2].locked, undefined);
     assert.equal(known[3].id, "wallet:W");
@@ -166,21 +166,26 @@ test("sign-in options: a remembered passkey continues as its player, with or wit
     assert.equal(unnamed[0].label, "Continue as ghost-1a2b");
 });
 
-test("sign-in options: nothing remembered reads as a first visit", () => {
+test("sign-in options: nothing remembered offers an existing passkey first, then a new one", () => {
     const fresh = signInOptions({ hasPasskey: false, canGoogle: false, wallets: [], busy: null });
     assert.deepEqual(
-        fresh.slice(0, 1).map((o) => [o.label, o.kind, o.hint]),
+        fresh.slice(0, 2).map((o) => [o.id, o.label, o.kind, o.hint, o.verb]),
         [
             [
-                "Create a Passkey",
+                "recover",
+                "Use an Existing Passkey",
+                "Passkey",
+                "Pick a passkey you made before, then confirm it once more",
+                "Sign in",
+            ],
+            [
+                "passkey",
+                "Create a New Passkey",
                 "New",
                 "Touch ID, a phone or a security key signs. No extension, no seed phrase",
+                "Create",
             ],
         ],
-    );
-    assert.equal(
-        fresh.some((o) => o.id === "recover"),
-        false,
     );
 });
 
@@ -201,7 +206,10 @@ test("forgetting the passkey clears its storage slot and the dialog offers the f
         wallets: [],
         busy: null,
     });
-    assert.equal(after[0].label, "Create a Passkey");
+    assert.deepEqual(
+        after.slice(0, 2).map((o) => o.label),
+        ["Use an Existing Passkey", "Create a New Passkey"],
+    );
 });
 
 test("pause entries: briefing and restart only where they make sense", () => {

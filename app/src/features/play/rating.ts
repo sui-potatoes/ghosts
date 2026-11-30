@@ -18,6 +18,7 @@ import {
     type Mode,
     type Tier,
 } from "./economy/index.ts";
+import { rankShift, type RankShift } from "./rank.ts";
 
 /** `glicko::default()`: a new player's rating, and where a reset puts it. */
 export const DEFAULT_RATING = 1500;
@@ -97,6 +98,8 @@ export type RatingChange = {
     delta: number;
     /** The tier's name before and after, when it changed. */
     tier: { before: string; after: string } | null;
+    /** The rank's move, as the debrief says it. */
+    shift: RankShift;
 };
 
 /**
@@ -115,5 +118,6 @@ export function ratingChange(
         after: after.rating,
         delta: after.rating - before.rating,
         tier: from.id === to.id ? null : { before: from.name, after: to.name },
+        shift: rankShift(before, after),
     };
 }

@@ -1,0 +1,20 @@
+/*
+ * The credits mark (`Credits.tsx`): sized to the line it sits in, coloured by
+ * it. Not scoped under .gui: an amount reads the same in any panel.
+ */
+
+.gui-credits {
+    display: inline-flex;
+    align-items: baseline;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.gui-credit-mark {
+    flex: none;
+    width: 0.92em;
+    height: 0.92em;
+    margin-right: 0.18em;
+    align-self: center;
+    overflow: visible;
+}

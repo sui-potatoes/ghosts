@@ -227,7 +227,7 @@ test("the Player panel shows the rating from the account and sends the reset to 
     assert.doesNotMatch(block, /Peak|useRating\(|localStorage/);
     for (const label of [
         "Rank",
-        "Rating",
+        "Progress",
         "Ranked matches",
         "Record",
         "Budget 3x3",
@@ -268,11 +268,7 @@ test("the panels and the view share their context through a module neither impor
     assert.doesNotMatch(read("frame.tsx"), /from "\.\/(SettingsView|panels)"/);
     assert.match(read("SettingsView.tsx"), /<SettingsProvider value=\{ctx\}>/);
     // The reset prompt and its row are mounted by the Player panel alone, inside the frame.
-    for (const f of [
-        "../play/PlayScreen.tsx",
-        "../play/ranked/RankedView.tsx",
-        "../../PauseMenu.tsx",
-    ])
+    for (const f of ["../play/nav.tsx", "../play/ranked/RankedView.tsx", "../../PauseMenu.tsx"])
         assert.doesNotMatch(read(f), /ResetPrompt|RatingResetRow|RankedBlock|useSettingsContext/);
 });
 

@@ -1,0 +1,57 @@
+/* The rank's insignia, name and progress bar (`RankBadge.tsx`). Colors follow
+   the text around them; the top tier takes the accent. */
+
+.rank-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
+    white-space: nowrap;
+}
+
+.rank-mark {
+    flex: none;
+    width: 0.8em;
+    height: 1.05em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.3;
+    stroke-linecap: square;
+    stroke-linejoin: miter;
+}
+
+.rank-badge[data-top] .rank-mark {
+    color: var(--accent-color);
+}
+
+.rank-progress {
+    position: relative;
+    display: inline-block;
+    width: 100%;
+    min-width: 2.5em;
+    height: 3px;
+    vertical-align: middle;
+    background: var(--border-color);
+}
+
+.rank-progress i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: currentColor;
+}
+
+/* A focused row's band: the mark and bar take its ink. */
+[data-focused] .rank-badge[data-top] .rank-mark {
+    color: inherit;
+}
+[data-focused] .rank-progress {
+    background: color-mix(in srgb, currentColor 25%, transparent);
+}
+
+.rank-standing {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7em;
+}
+.rank-standing .rank-progress {
+    width: 3.5em;
+}

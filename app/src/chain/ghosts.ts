@@ -728,10 +728,8 @@ export function issueTx(
 export type Requisition =
     { kind: "rifle" | "armor"; tier: number } | { kind: keyof typeof UPGRADE_KINDS; tier: number };
 
-/** Requisition a piece of gear, into the racks or the stock: sent to the `Account`. */
-export function requisitionTx(accountId: string, { kind, tier }: Requisition): Transaction {
-    const tx = new Transaction();
-    const acc = tx.object(accountId);
+/** The `requisition_*` call for a piece of gear; the item is its result, for a recruit or storage. */
+function requisitionCall(tx: Transaction, acc: TransactionArgument, { kind, tier }: Requisition) {
     const [item] =
         kind === "rifle" || kind === "armor"
             ? tx.moveCall({
@@ -742,6 +740,50 @@ export function requisitionTx(accountId: string, { kind, tier }: Requisition): T
                   target: target("requisition_upgrade"),
                   arguments: [acc, tx.pure.u8(UPGRADE_KINDS[kind]), tx.pure.u8(tier)],
               });
-    tx.transferObjects([item], accountId);
+    return item;
+}
+
+/** Requisition a piece of gear, into the racks or the stock: sent to the `Account`. */
+export function requisitionTx(accountId: string, order: Requisition): Transaction {
+    const tx = new Transaction();
+    tx.transferObjects([requisitionCall(tx, tx.object(accountId), order)], accountId);
+    return tx;
+}
+
+/**
+ * Requisition a rifle, armor or utility straight onto a recruit in one
+ * transaction: `requisition_*` hands the new item to `equip_*` instead of
+ * storage. The rifle or armor the recruit carried goes to storage
+ * (`equip_weapon` / `equip_armor`); a utility in a full slot comes off first
+ * as `replaceId` and goes to storage, as in `equipUtilityTx`.
+ */
+export function requisitionEquipTx(
+    accountId: string,
+    recruitId: string,
+    order: { kind: "rifle" | "armor"; tier: number } | { utility: number },
+    replaceId?: string,
+): Transaction {
+    const tx = new Transaction();
+    const acc = tx.object(accountId);
+    withRecruit(tx, acc, recruitId, (recruit) => {
+        if ("utility" in order) {
+            if (replaceId) {
+                const [old] = tx.moveCall({
+                    target: target("unequip_utility"),
+                    arguments: [recruit, tx.pure.id(replaceId)],
+                });
+                tx.transferObjects([old], accountId);
+            }
+            const [item] = tx.moveCall({
+                target: target("requisition_utility"),
+                arguments: [acc, tx.pure.u8(order.utility)],
+            });
+            tx.moveCall({ target: target("equip_utility"), arguments: [recruit, item] });
+        } else {
+            const item = requisitionCall(tx, acc, order);
+            const slot = order.kind === "rifle" ? "weapon" : "armor";
+            tx.moveCall({ target: target(`equip_${slot}`), arguments: [recruit, item] });
+        }
+    });
     return tx;
 }

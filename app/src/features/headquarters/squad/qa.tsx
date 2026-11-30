@@ -20,6 +20,7 @@ import { useMemo, useRef, useState } from "react";
 import { scheduleLamp } from "../../../audio/lamp";
 
 import type { ChainRecruit } from "../../../chain";
+import { rankOf } from "../../play/rank";
 import type { ArmoryData, ArmoryOps } from "../armory/types";
 import { ArmoryView } from "../armory/ArmoryView";
 import { HeadquartersView, type HqData, type HqOps } from "./HeadquartersView";
@@ -177,6 +178,13 @@ function RecruitHq() {
             return true;
         },
         unequipUtility: async () => true,
+        requisition: async (...args) => {
+            ((window as unknown as { __issued?: unknown[] }).__issued ??= []).push([
+                "requisition",
+                ...args,
+            ]);
+            return true;
+        },
         dismiss: async () => true,
         saveLooks: async () => true,
         signIn: () => {},
@@ -184,7 +192,7 @@ function RecruitHq() {
     const data: HqData = {
         gate: null,
         accountId: "0xqa",
-        rating: 1500,
+        rank: rankOf(1500, 0),
         slots,
         onFile: slots.filter(Boolean).length,
         storage: {

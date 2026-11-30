@@ -44,35 +44,44 @@ const BUSY_TAG: Record<string, string> = {
 
 export function signInOptions(state: SignInState): SignInOption[] {
     const { hasPasskey, passkeyName, canGoogle, wallets, busy } = state;
-    const options: SignInOption[] = [
-        hasPasskey
-            ? {
+    // Passkeys outlive this browser's storage (the OS keychain shares them), so
+    // with none remembered here an existing one comes first and creating a new
+    // one is the second choice, never the default.
+    const passkeys: SignInOption[] = hasPasskey
+        ? [
+              {
                   id: "passkey",
                   label: `Continue as ${passkeyName ?? "this passkey"}`,
                   kind: "Passkey",
                   hint: "Sign in with the passkey this device remembers",
                   verb: "Sign in",
-              }
-            : {
-                  id: "passkey",
-                  label: "Create a Passkey",
-                  kind: "New",
-                  hint: "Touch ID, a phone or a security key signs. No extension, no seed phrase",
+              },
+              {
+                  id: "recover",
+                  label: "Use a Different Passkey",
+                  kind: "Passkey",
+                  hint: "Sign twice with another passkey to find its account",
                   verb: "Sign in",
               },
-        // Another passkey is an alternative to the remembered one: with none on
-        // the device there is nothing to be different from.
-        ...(hasPasskey
-            ? [
-                  {
-                      id: "recover",
-                      label: "Use a Different Passkey",
-                      kind: "Passkey",
-                      hint: "Sign twice with another passkey to find its account",
-                      verb: "Sign in",
-                  },
-              ]
-            : []),
+          ]
+        : [
+              {
+                  id: "recover",
+                  label: "Use an Existing Passkey",
+                  kind: "Passkey",
+                  hint: "Pick a passkey you made before, then confirm it once more",
+                  verb: "Sign in",
+              },
+              {
+                  id: "passkey",
+                  label: "Create a New Passkey",
+                  kind: "New",
+                  hint: "Touch ID, a phone or a security key signs. No extension, no seed phrase",
+                  verb: "Create",
+              },
+          ];
+    const options: SignInOption[] = [
+        ...passkeys,
         {
             id: "google",
             label: "Google",

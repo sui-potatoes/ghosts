@@ -33,6 +33,45 @@ export function issuePlan(
     return { verb: "Swap", replace: carried[0].id };
 }
 
+/** What the loadout picker requisitions onto a recruit: a rifle or armor by tier, or a utility kind. */
+export type SupplyOrder = { kind: "rifle" | "armor"; tier: number } | { utility: number };
+
+/** The Armory's supply tab each loadout slot requisitions from. */
+export const SUPPLY_TAB = {
+    primary: "weapons",
+    armor: "armor",
+    utility: "utilities",
+} as const satisfies Record<GearSlot, string>;
+
+/** Picker rows: a stored object is `pick-<object id>`, a supply line `pick-supply-<entry id>`. */
+export const SUPPLY_PREFIX = "supply-";
+
+/** The supply entry id behind a picker candidate, if the row is a supply line. */
+export const supplyIdOf = (candidate: string | undefined): string | undefined =>
+    candidate?.startsWith(SUPPLY_PREFIX) ? candidate.slice(SUPPLY_PREFIX.length) : undefined;
+
+/**
+ * A supply order as a slot takes it: a rifle for the primary slot, armor for
+ * armor, a utility kind for the utility slot. Anything else (a mod, which is
+ * fitted on a weapon, never a recruit) is null.
+ */
+export function slotOrder(
+    slot: GearSlot,
+    order: { kind: string; tier: number } | { utility: number },
+): SupplyOrder | null {
+    if ("utility" in order) return slot === "utility" ? { utility: order.utility } : null;
+    if (slot === "primary" && order.kind === "rifle") return { kind: "rifle", tier: order.tier };
+    if (slot === "armor" && order.kind === "armor") return { kind: "armor", tier: order.tier };
+    return null;
+}
+
+/** A supply line's hint in the picker: free, onto the recruit; what it displaces goes to storage. */
+export function requisitionHint(plan: IssuePlan, current?: string | null): string {
+    return plan.verb === "Swap" && current
+        ? `Requisitioned free; ${current} goes back to the armory`
+        : "Requisitioned free and equipped";
+}
+
 export type HireOffer =
     /** Below the squad's size: one free hire tops it up (`hire_recruits`). */
     | { kind: "free"; open: number }

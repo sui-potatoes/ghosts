@@ -47,7 +47,7 @@ export default function Basics() {
                 },
                 onComplete: () => markTrainingDone(BASICS_ID),
                 onLeave: toTraining,
-                onPlay: () => navigate("/play"),
+                onPlay: () => navigate("/play/ranked"),
                 onTraining: toTraining,
             },
             params.get("lesson") ?? undefined,

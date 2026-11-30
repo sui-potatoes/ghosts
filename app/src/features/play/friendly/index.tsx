@@ -126,6 +126,11 @@ export function FriendlyScreen() {
         const person = {
             name: otherName,
             rating: other.data ? Number(other.data.rating.rating) : null,
+            games: other.data
+                ? Number(other.data.score.wins) +
+                  Number(other.data.score.losses) +
+                  Number(other.data.score.draws)
+                : undefined,
         };
         if (place.kind === "guest")
             return { kind: "guest", size: place.size, sinceMs: otherSince, host: person };
@@ -299,9 +304,8 @@ export function FriendlyScreen() {
                 case "resume":
                     return navigate("/match");
                 case "queue":
-                    return navigate(
-                        match.searching?.kind === "stakes" ? "/play/contract" : "/play/ranked",
-                    );
+                    // Any search, a leftover contract one too, is cancelled from Ranked.
+                    return navigate("/play/ranked");
                 case "headquarters":
                     return navigate("/headquarters");
             }

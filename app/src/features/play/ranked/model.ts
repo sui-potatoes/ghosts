@@ -12,7 +12,6 @@
 import {
     allItems,
     budgetOf,
-    defaultSquad,
     itemOf,
     itemsFor,
     PRESETS,
@@ -31,7 +30,9 @@ import {
     type Slot,
     type UnitStats,
 } from "../economy/index.ts";
+import { creditsDelta, creditsText } from "../../../ui/credits-model.ts";
 import { sameLoadout, type SavedType } from "./presets.ts";
+import { startingSquad } from "./squads.ts";
 
 export const SIZES: Mode[] = ["3x3", "4x4"];
 export const SLOTS: Slot[] = ["weapon", "armor", "utility"];
@@ -59,16 +60,15 @@ export type Saved = {
 
 /* === Credits ========================================================== */
 
-/** `55 cr`. */
-export const cr = (n: number): string => `${n} cr`;
+/** `¤55`: credits in plain text (`<Credits>` draws the mark where JSX can go). */
+export const cr = creditsText;
 
-/** `+15 cr`, `−10 cr`, `+0 cr`. */
-export const crDelta = (n: number): string =>
-    n > 0 ? `+${n} cr` : n < 0 ? `\u2212${-n} cr` : "+0 cr";
+/** `+¤15`, `−¤10`, `+¤0`. */
+export const crDelta = creditsDelta;
 
-/** What remains after a choice: `leaves 25 cr`, `20 cr over`, or `No limit`. */
+/** What remains after a choice: `leaves ¤25`, `¤20 over`, or `No limit`. */
 export const leavesText = (left: number | null): string =>
-    left === null ? "No limit" : left >= 0 ? `leaves ${left} cr` : `${-left} cr over`;
+    left === null ? "No limit" : left >= 0 ? `leaves ${cr(left)}` : `${cr(-left)} over`;
 
 export const squadCost = (squad: Stand[]): number =>
     squad.reduce((sum, unit) => sum + (unit ? priceOf(unit) : 0), 0);
@@ -96,7 +96,7 @@ export function budgetView(
 
 /* === The squad ======================================================== */
 
-/** A squad of the right size for `mode`: what fits is kept, new places are filled with the default. */
+/** A squad of the right size for `mode`: what fits is kept, new places are filled from the starting squad. */
 export function fitSquad<T extends Stand>(
     squad: T[],
     rating: number,
@@ -106,7 +106,7 @@ export function fitSquad<T extends Stand>(
     const size = squadSize(mode);
     if (squad.length === size) return squad;
     if (squad.length > size) return squad.slice(0, size);
-    const fill = defaultSquad(rating, mode, budget ?? Number.POSITIVE_INFINITY);
+    const fill = startingSquad(rating, mode, budget);
     return [...squad, ...fill.slice(squad.length, size)];
 }
 
@@ -596,7 +596,7 @@ export function parseSaved(raw: string | null): Saved {
 
 export const serializeSaved = (saved: Saved): string => JSON.stringify(saved);
 
-/** The squad to show for a size: the one remembered, else what fits from the other size, else the default. */
+/** The squad to show for a size: the one remembered, else what fits from the other size, else the starting squad (the Balanced preset). */
 export function squadFor(
     saved: Saved,
     rating: number,
@@ -606,9 +606,7 @@ export function squadFor(
     const own = saved.squads[mode];
     if (own) return fitSquad(own, rating, mode, budget);
     const other = SIZES.map((m) => saved.squads[m]).find((s) => s && s.length > 0);
-    return other
-        ? fitSquad(other, rating, mode, budget)
-        : defaultSquad(rating, mode, budget ?? Number.POSITIVE_INFINITY);
+    return other ? fitSquad(other, rating, mode, budget) : startingSquad(rating, mode, budget);
 }
 
 /** Switch size: the squad that was last built for it comes back; the first time, the other one's units carry over. */

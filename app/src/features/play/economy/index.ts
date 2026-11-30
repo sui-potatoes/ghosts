@@ -225,9 +225,13 @@ export function rulesFromChain(rules: ChainRulesLike): EconomyRules {
 
 const SLOT_OF: Record<string, Slot> = { weapon: "weapon", armor: "armor", utility: "utility" };
 
-/** What each tier is called, lowest first; the contract numbers them. */
+/**
+ * What each tier is called, lowest first; the contract numbers them. The lowest
+ * is not "Rookie": that is a recruit's first rank, shown on the same screens.
+ * Its id stays `rookie`, the one saved screens remember.
+ */
 const TIER_NAMES = [
-    { id: "rookie", name: "Rookie" },
+    { id: "rookie", name: "Freelancer" },
     { id: "contractor", name: "Contractor" },
     { id: "operative", name: "Operative" },
     { id: "elite", name: "Elite" },
