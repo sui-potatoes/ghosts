@@ -14,7 +14,8 @@
  *                                               after the games in progress, a third one at once
  *   ghosts-fleet fund --agents 10               top up from the faucet (under 1 SUI asks, up to 2)
  *   ghosts-fleet status --agents 10             name, balance, rating, tier, state and score per seat
- *   ghosts-fleet bots --agents 2 --games 1      the reference bot in every seat, ranked 3 by default;
+ *   ghosts-fleet bots --agents 2 --games 1      a bot in every seat, ranked 3 by default;
+ *                                               --strategy lanes (default), reference or posts;
  *                                               --patience S stops a bot left alone in its tier
  *   ghosts-fleet clients --agents 10 --games 1  a scripted MCP client in every seat
  *   ghosts-fleet play --agents 10 --games 1     an LLM in every seat, through its MCP server
@@ -65,6 +66,7 @@ import { TRIGGER_BALANCE } from "../funds.ts";
 import { queueName } from "../lobby.ts";
 import { tierName, tierOf } from "../ranked.ts";
 import { configureProcessLimiter, statsLine } from "../rpc.ts";
+import { strategyOf } from "../strategies.ts";
 import { TICKET_TTL_MS } from "../rules.ts";
 
 const BIN = dirname(fileURLToPath(import.meta.url));
@@ -89,6 +91,8 @@ const { values, positionals } = parseArgs({
         rps: { type: "string" },
         stagger: { type: "string", default: "3-7" },
         restarts: { type: "string", default: "5" },
+        /** `bots` and `run`: the seats' strategy, `lanes` (default), `reference` or `posts`. */
+        strategy: { type: "string" },
     },
 });
 const DIR =
@@ -273,6 +277,8 @@ async function run() {
     process.on("SIGTERM", onSignal);
     const agents = [];
     for (const seat of seats) agents.push(await readySeat(seat));
+    const strategy = strategyOf(values.strategy);
+    agents.forEach((agent) => strategy.prepare(agent));
     const log = createWriteStream(join(DIR, "games.log"), { flags: "a" });
     await Promise.all(
         agents.map(async (agent, i) => {
@@ -283,6 +289,7 @@ async function run() {
             );
             try {
                 await runSeat(agent, {
+                    policy: strategy.policy,
                     size: Number(values.size),
                     perHour: Number(values["per-hour"]),
                     pauseMs: [low, high || low],
@@ -522,6 +529,7 @@ async function bots() {
                     "--size",
                     values.size!,
                     ...(values.patience ? ["--patience", values.patience] : []),
+                    ...(values.strategy ? ["--strategy", values.strategy] : []),
                     "--games",
                     String(remaining),
                     // only used if the seat has no name yet: its first fleet name

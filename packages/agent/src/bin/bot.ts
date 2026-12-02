@@ -8,15 +8,17 @@
  * `result {...}` per finished game, `rpc {...}` with its request counts each minute. A busy node
  * never ends it; a lasting error does, said on stderr as `stopped: <code>: <reason>`, after it
  * cancels a search it would leave behind. SIGTERM or SIGINT stops it once the game in progress
- * is over; a second one exits at once.
+ * is over; a second one exits at once. `--strategy` picks the bot (`strategies.ts`): `lanes` by
+ * default (the Night Shift lane bot and its role squad, the reference bot on other levels),
+ * `reference` to force the reference bot, `posts` for the earlier post strategy.
  */
 
 import { parseArgs } from "node:util";
 
 import { playGames } from "../agent.ts";
-import { referencePolicy } from "../bot.ts";
 import { agentFromEnv, playModeFrom } from "../config.ts";
 import { isTransient, statsLine } from "../rpc.ts";
+import { DEFAULT_STRATEGY, strategyOf } from "../strategies.ts";
 import { ActionError } from "../types.ts";
 
 const { values } = parseArgs({
@@ -28,8 +30,11 @@ const { values } = parseArgs({
         size: { type: "string" },
         /** Seconds a search may go unanswered before the bot stops. */
         patience: { type: "string" },
+        /** `lanes` (the default), `reference` or `posts`: see `strategies.ts`. */
+        strategy: { type: "string", default: DEFAULT_STRATEGY },
     },
 });
+const strategy = strategyOf(values.strategy);
 
 const at = () => new Date().toISOString();
 const agent = agentFromEnv();
@@ -37,6 +42,7 @@ if (values.mode) {
     const sized = values.mode === "ranked" && values.size;
     agent.mode = playModeFrom(sized ? `ranked:${values.size}` : values.mode);
 }
+strategy.prepare(agent);
 // squads only once they are public: matched in the clear, or revealed
 agent.onRanked = (event) => console.log("ranked", JSON.stringify({ at: at(), ...event }));
 
@@ -60,7 +66,7 @@ const counts = setInterval(() => console.log("rpc", JSON.stringify(statsLine()))
 let lastPhase: string | null = null;
 
 try {
-    const { results } = await playGames(agent, referencePolicy, {
+    const { results } = await playGames(agent, strategy.policy, {
         games: Number(values.games),
         name: values.name,
         patienceMs: values.patience ? Number(values.patience) * 1000 : undefined,
