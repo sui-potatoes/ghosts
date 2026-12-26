@@ -45,11 +45,11 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "@types/three": "^0.187.0",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
     "typescript": "^6.0.3"
   }
 }
